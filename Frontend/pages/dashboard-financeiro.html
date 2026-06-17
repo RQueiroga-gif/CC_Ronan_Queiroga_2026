@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Financeiro — RQShop</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <style>
+    /* ── Grid de KPI cards ── */
+    .kf-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 24px; }
+    .kf-row  { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 1100px) { .kf-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 700px)  { .kf-grid { grid-template-columns: 1fr; } .kf-row { grid-template-columns: 1fr; } }
+
+    /* ── Cards ── */
+    .kf-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 22px;
+      display: flex; flex-direction: column; gap: 4px;
+      position: relative; overflow: hidden;
+    }
+    .kf-card::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 40L40 0' stroke='%23ffffff' stroke-opacity='.025' stroke-width='1'/%3E%3C/svg%3E");
+    }
+    .kf-card-label { font-size: .74rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .kf-card-val   { font-size: 1.6rem; font-weight: 700; color: var(--text); line-height: 1.15; margin-top: 4px; }
+    .kf-card-sub   { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+    .kf-green { border-left: 3px solid var(--success); } .kf-green .kf-card-val { color: var(--success); }
+    .kf-blue  { border-left: 3px solid var(--info);    } .kf-blue .kf-card-val  { color: var(--info);    }
+    .kf-warn  { border-left: 3px solid var(--warning); } .kf-warn .kf-card-val  { color: var(--warning); }
+    .kf-red   { border-left: 3px solid var(--danger);  } .kf-red .kf-card-val   { color: var(--danger);  }
+
+    /* ── Tabelas ── */
+    .kf-section {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px 20px;
+    }
+    .kf-section-title { font-size: .82rem; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .06em; margin-bottom: 14px; }
+    .kf-table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+    .kf-table th { padding: 9px 12px; text-align: left; font-size: .72rem; font-weight: 600;
+      color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
+      border-bottom: 1px solid var(--border); background: var(--surface-strong); }
+    .kf-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text); }
+    .kf-table tr:last-child td { border-bottom: none; }
+    .kf-table tr:hover td { background: rgba(255,255,255,.025); }
+
+    .kf-badge { display: inline-block; font-size: .7rem; font-weight: 600;
+      padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: .04em; }
+    .kf-badge-green  { background: rgba(34,197,94,.14);  color: #22c55e; }
+    .kf-badge-red    { background: rgba(239,68,68,.14);   color: #ef4444; }
+    .kf-badge-yellow { background: rgba(234,179,8,.14);   color: #eab308; }
+    .kf-badge-gray   { background: rgba(148,163,184,.14); color: #94a3b8; }
+
+    .kf-empty { padding: 28px; text-align: center; color: var(--dim); font-size: .85rem; }
+    .kf-skeleton {
+      background: linear-gradient(90deg,var(--surface-strong) 25%,var(--surface-high) 50%,var(--surface-strong) 75%);
+      background-size: 200% 100%; animation: kfSkel 1.4s ease infinite;
+      border-radius: 6px; height: 22px; width: 80%;
+    }
+    @keyframes kfSkel { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .kf-demo-banner {
+      background: rgba(234,179,8,.1); border: 1px solid rgba(234,179,8,.25);
+      border-radius: 8px; padding: 8px 14px; font-size: .78rem; color: var(--warning);
+      margin-bottom: 16px; display: none; align-items: center; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Segurança: executam antes de qualquer conteúdo visível -->
+  <script src="../js/permissions.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/guard.js"></script>
+  <script src="../js/sidebar.js"></script>
+  <script src="../js/topbar.js"></script>
+
+  <!-- topbar.js injeta o .topbar como primeiro filho de main.main -->
+  <div class="app">
+    <main class="main">
+
+      <div id="demoBanner" class="kf-demo-banner">⚠ Dados de demonstração — API não disponível</div>
+
+      <!-- KPI Cards -->
+      <div class="kf-grid">
+        <div class="kf-card kf-green">
+          <span class="kf-card-label">Faturamento Total</span>
+          <div class="kf-card-val" id="kFaturamento"><div class="kf-skeleton"></div></div>
+          <div class="kf-card-sub">acumulado geral</div>
+        </div>
+        <div class="kf-card kf-blue">
+          <span class="kf-card-label">Contas a Receber</span>
+          <div class="kf-card-val" id="kReceber"><div class="kf-skeleton"></div></div>
+          <div class="kf-card-sub" id="kReceberQtd">— pendências</div>
+        </div>
+        <div class="kf-card kf-warn">
+          <span class="kf-card-label">Contas a Pagar</span>
+          <div class="kf-card-val" id="kPagar"><div class="kf-skeleton"></div></div>
+          <div class="kf-card-sub" id="kPagarQtd">— pendências</div>
+        </div>
+        <div class="kf-card" id="kSaldoCard">
+          <span class="kf-card-label">Saldo Estimado</span>
+          <div class="kf-card-val" id="kSaldo"><div class="kf-skeleton"></div></div>
+          <div class="kf-card-sub">receber − pagar</div>
+        </div>
+      </div>
+
+      <!-- Tabelas -->
+      <div class="kf-row">
+        <div class="kf-section">
+          <div class="kf-section-title">Últimas Contas a Pagar</div>
+          <table class="kf-table">
+            <thead><tr><th>Fornecedor</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th></tr></thead>
+            <tbody id="kTbPagar"><tr><td colspan="5" class="kf-empty">Carregando…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="kf-section">
+          <div class="kf-section-title">Últimas Contas a Receber</div>
+          <table class="kf-table">
+            <thead><tr><th>Cliente / Ref.</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th></tr></thead>
+            <tbody id="kTbReceber"><tr><td colspan="5" class="kf-empty">Carregando…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+  </div><!-- /.app -->
+
+  <script>
+    const R  = v => Number(v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+    const DT = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
+
+    function statusBadge(s) {
+      if (!s) return '<span class="kf-badge kf-badge-gray">—</span>';
+      const m = { 'PAGO':'kf-badge-green','RECEBIDO':'kf-badge-green',
+        'PENDENTE':'kf-badge-yellow','VENCIDO':'kf-badge-red','CANCELADO':'kf-badge-gray' };
+      return `<span class="kf-badge ${m[s.toUpperCase()] ?? 'kf-badge-gray'}">${s}</span>`;
+    }
+
+    const MOCK = {
+      resumo: { faturamento_total:284730.50, contas_receber_pendentes:{qtd:12,total:47820}, contas_pagar_pendentes:{qtd:8,total:31540} },
+      contas_pagar: [
+        {nome_fornecedor:'Distribuidora Norte', num_parcela:1,total_parcelas:3,data_vencimento:'2026-06-20',valor:4200,status:'PENDENTE'},
+        {nome_fornecedor:'Suprimentos Kaneko',  num_parcela:2,total_parcelas:2,data_vencimento:'2026-06-25',valor:1850,status:'PENDENTE'},
+        {nome_fornecedor:'Tech Import Ltda',    num_parcela:1,total_parcelas:1,data_vencimento:'2026-06-10',valor:9200,status:'VENCIDO'},
+        {nome_fornecedor:'Logística Rápida',    num_parcela:3,total_parcelas:4,data_vencimento:'2026-07-05',valor:680, status:'PENDENTE'},
+        {nome_fornecedor:'Papelaria Central',   num_parcela:1,total_parcelas:2,data_vencimento:'2026-06-30',valor:310, status:'PENDENTE'},
+      ],
+      contas_receber: [
+        {descricao:'Venda #1084',  num_parcela:1,total_parcelas:2,data_vencimento:'2026-06-18',valor:1200,status:'PENDENTE'},
+        {descricao:'Venda #1091',  num_parcela:1,total_parcelas:1,data_vencimento:'2026-06-05',valor:450, status:'VENCIDO'},
+        {descricao:'Venda #1095',  num_parcela:2,total_parcelas:3,data_vencimento:'2026-06-28',valor:890, status:'PENDENTE'},
+        {descricao:'Venda #1100',  num_parcela:1,total_parcelas:1,data_vencimento:'2026-07-10',valor:3100,status:'PENDENTE'},
+        {descricao:'Contrato #22', num_parcela:4,total_parcelas:6,data_vencimento:'2026-06-22',valor:750, status:'PENDENTE'},
+      ],
+    };
+
+    function preencherResumo(r) {
+      const receber = Number(r.contas_receber_pendentes?.total ?? r.contas_receber_pendentes ?? 0);
+      const pagar   = Number(r.contas_pagar_pendentes?.total  ?? r.contas_pagar_pendentes  ?? 0);
+      const saldo   = receber - pagar;
+      document.getElementById('kFaturamento').textContent = R(r.faturamento_total);
+      document.getElementById('kReceber').textContent     = R(receber);
+      document.getElementById('kPagar').textContent       = R(pagar);
+      document.getElementById('kSaldo').textContent       = R(saldo);
+      document.getElementById('kReceberQtd').textContent  = `${r.contas_receber_pendentes?.qtd ?? '?'} pendência(s)`;
+      document.getElementById('kPagarQtd').textContent    = `${r.contas_pagar_pendentes?.qtd  ?? '?'} pendência(s)`;
+      document.getElementById('kSaldoCard').classList.add(saldo >= 0 ? 'kf-green' : 'kf-red');
+    }
+
+    function preencherPagar(rows) {
+      const tb = document.getElementById('kTbPagar');
+      if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
+      tb.innerHTML = rows.map(r => `<tr>
+        <td>${r.nome_fornecedor ?? r.fornecedor ?? '—'}</td>
+        <td>${r.num_parcela ?? '—'}/${r.total_parcelas ?? '—'}</td>
+        <td>${DT(r.data_vencimento)}</td>
+        <td style="font-weight:600">${R(r.valor)}</td>
+        <td>${statusBadge(r.status)}</td></tr>`).join('');
+    }
+
+    function preencherReceber(rows) {
+      const tb = document.getElementById('kTbReceber');
+      if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
+      tb.innerHTML = rows.map(r => `<tr>
+        <td>${r.descricao ?? r.cliente ?? '—'}</td>
+        <td>${r.num_parcela ?? '—'}/${r.total_parcelas ?? '—'}</td>
+        <td>${DT(r.data_vencimento)}</td>
+        <td style="font-weight:600">${R(r.valor)}</td>
+        <td>${statusBadge(r.status)}</td></tr>`).join('');
+    }
+
+    async function init() {
+      try {
+        const [resumo, cp, cr] = await Promise.all([
+          kanekoFetch('/api/dashboard/resumo'),
+          kanekoFetch('/api/contas-pagar?limit=10&pagina=1'),
+          kanekoFetch('/api/contas-receber?limit=10&pagina=1'),
+        ]);
+        if (!resumo) return;
+        preencherResumo(resumo);
+        preencherPagar(cp?.data ?? cp ?? []);
+        preencherReceber(cr?.data ?? cr ?? []);
+      } catch {
+        document.getElementById('demoBanner').style.display = 'flex';
+        preencherResumo(MOCK.resumo);
+        preencherPagar(MOCK.contas_pagar);
+        preencherReceber(MOCK.contas_receber);
+      }
+    }
+    init();
+  </script>
+</body>
+</html>

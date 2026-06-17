@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RQShop</title>
+  <meta name="description" content="RQShop — Painel administrativo para controle de vendas, estoque, clientes e fornecedores." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="data:," />
+  <style>
+    /* ─── Modal Meu Perfil (kp-*) ─────────────────────────────────────────── */
+    .kp-box { padding: 0 !important; max-width: 430px; overflow: hidden; }
+
+    .kp-header {
+      background: var(--surface-strong); border-bottom: 1px solid var(--border);
+      padding: 28px 24px 20px; text-align: center; position: relative;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .kp-close-btn { position: absolute; top: 10px; right: 10px; }
+
+    .kp-avatar {
+      width: 56px !important; height: 56px !important;
+      font-size: 1.1rem !important; margin-bottom: 6px; pointer-events: none;
+    }
+    .kp-user-nome  { font-size: .93rem; font-weight: 700; color: var(--text); }
+    .kp-user-login { font-size: .76rem; color: var(--dim); }
+
+    .kp-badge {
+      display: inline-block; font-size: .67rem; font-weight: 700;
+      letter-spacing: .06em; text-transform: uppercase;
+      padding: 3px 10px; border-radius: 5px; margin-top: 6px;
+    }
+    .kp-badge[data-perfil="ADMIN"]      { background: rgba(196,26,26,.2);  color: #e32b2b; }
+    .kp-badge[data-perfil="SUPERVISOR"] { background: rgba(59,130,246,.15); color: #3b82f6; }
+    .kp-badge[data-perfil="FINANCEIRO"] { background: rgba(34,197,94,.14);  color: #22c55e; }
+    .kp-badge[data-perfil="ESTOQUE"]    { background: rgba(249,115,22,.15); color: #f97316; }
+    .kp-badge[data-perfil="ATENDENTE"]  { background: rgba(168,85,247,.15); color: #a855f7; }
+    .kp-badge[data-perfil="COMPRAS"]    { background: rgba(234,179,8,.15);  color: #eab308; }
+    .kp-badge[data-perfil="VENDAS"]     { background: rgba(14,165,233,.15); color: #0ea5e9; }
+
+    .kp-tabs-bar {
+      display: flex; border-bottom: 1px solid var(--border); padding: 0 20px;
+    }
+    .kp-tab {
+      background: none; border: none; cursor: pointer; padding: 11px 16px;
+      font-size: .82rem; font-weight: 600; color: var(--muted);
+      border-bottom: 2px solid transparent; margin-bottom: -1px;
+      transition: color .15s, border-color .15s;
+    }
+    .kp-tab:hover { color: var(--text); }
+    .kp-tab.kp-tab-active { color: var(--primary-light); border-bottom-color: var(--primary-light); }
+
+    .kp-panel { padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .kp-panel-hidden { display: none !important; }
+
+    .kp-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .kp-info-label {
+      font-size: .7rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .07em; margin-bottom: 3px;
+    }
+    .kp-info-value { font-size: .875rem; font-weight: 600; color: var(--text); word-break: break-all; }
+
+    .kp-edit-form { display: flex; flex-direction: column; gap: 14px; }
+    .kp-form-actions { display: flex; gap: 10px; justify-content: flex-end; padding-top: 2px; }
+    .kp-view-actions { padding-top: 2px; }
+    .kp-btn-full { width: 100%; }
+
+    .kp-strength { margin-top: 6px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .kp-strength-fill { height: 100%; border-radius: 2px; transition: width .25s, background .25s; }
+    .kp-hint { font-size: .72rem; color: var(--muted); margin-top: 4px; display: block; }
+
+    .kp-admin-note {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: .78rem; color: var(--muted);
+      background: var(--surface-strong); border-radius: 8px;
+      padding: 12px 14px; border: 1px solid var(--border);
+    }
+    .kp-admin-note svg { flex-shrink: 0; margin-top: 1px; }
+    .kp-admin-note code {
+      font-family: monospace; font-size: .75rem;
+      background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 3px;
+    }
+  </style>
+</head>
+<body onload="initApp()">
+
+  <!-- ═══ TELA DE LOGIN ═══════════════════════════════════════════════════════ -->
+  <div id="loginScreen" class="login-screen">
+
+    <!-- ── Painel esquerdo ─────────────────────────────────────────────────── -->
+    <div class="login-left">
+      <div class="login-orb"></div>
+      <div class="login-orb-2"></div>
+
+      <img src="assets/logo.png" alt="RQShop" class="login-logo-img" />
+    </div>
+
+    <!-- ── Painel direito ──────────────────────────────────────────────────── -->
+    <div class="login-right">
+      <div class="login-form-wrap">
+        <div class="login-form-header">
+          <h2>Bem-vindo de volta</h2>
+          <p>Entre com sua conta para acessar o sistema</p>
+        </div>
+        <form onsubmit="realizarLogin(event)">
+          <div class="field">
+            <label for="loginEmail">Usuário</label>
+            <input type="text" id="loginEmail" placeholder="Digite seu usuário"
+                   autocomplete="username" required />
+          </div>
+          <div class="field password-field">
+            <label for="loginSenha">Senha</label>
+            <input type="password" id="loginSenha" placeholder="••••••••"
+                   autocomplete="current-password" required />
+            <button type="button" class="toggle-password" id="togglePasswordBtn"
+                    onclick="togglePassword()">Mostrar</button>
+          </div>
+          <button class="login-submit" type="submit">Entrar</button>
+        </form>
+        <div class="login-footer">
+          Use as credenciais definidas em <strong>.env</strong> ou seu usuário cadastrado.
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ APP PRINCIPAL ═══════════════════════════════════════════════════════ -->
+  <div class="app" id="mainApp" style="display:none">
+
+    <main class="main">
+      <div class="topbar">
+
+        <!-- ── Área esquerda: brand + seção atual ──────────────────────── -->
+        <div class="topbar-left">
+          <span class="topbar-brand-name">RQShop</span>
+          <span class="topbar-sep" aria-hidden="true">›</span>
+          <span id="topbarSecaoNome">Dashboard</span>
+        </div>
+
+        <!-- ── Área central: busca global ──────────────────────────────── -->
+        <div class="topbar-search">
+          <div class="search-wrap">
+            <svg class="search-icon-left" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="globalSearch" class="search-input"
+                   placeholder="Buscar produtos, clientes ou pedidos..."
+                   autocomplete="off"
+                   onkeydown="if(event.key==='Enter')executarBuscaGlobal()" />
+            <button class="search-btn" type="button" onclick="executarBuscaGlobal()" title="Buscar" aria-label="Buscar">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- ── Área direita: ações rápidas + user menu ─────────────────── -->
+        <div class="topbar-right">
+
+          <!-- Relógio -->
+          <div class="topbar-clock" id="relogio" aria-label="Data e hora">
+            <span id="relogioData"></span>
+            <span class="topbar-clock-sep" aria-hidden="true">·</span>
+            <span id="relogioHora"></span>
+          </div>
+
+          <!-- Notificações -->
+          <button class="topbar-icon-btn" type="button" title="Notificações" onclick="toggleNotificacoes()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span class="notif-badge" id="notifBadge" style="display:none"></span>
+          </button>
+
+          <!-- Acesso rápido (grid) -->
+          <div class="topbar-atalhos-wrap" id="atalhosWrap">
+            <button class="topbar-icon-btn" type="button" title="Acesso Rápido" onclick="toggleAtalhosMenu()">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </button>
+            <div class="atalhos-dropdown" id="atalhosDropdown">
+              <div class="atalhos-header">Acesso Rápido</div>
+              <div class="atalhos-grid">
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('clientes');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span>Clientes</span>
+                </button>
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('vendas');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span>Vendas</span>
+                </button>
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('produtos');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                  <span>Produtos</span>
+                </button>
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('estoque');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="17"/><line x1="9.5" y1="14.5" x2="14.5" y2="14.5"/></svg>
+                  <span>Estoque</span>
+                </button>
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('contasPagar');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                  <span>A Pagar</span>
+                </button>
+                <button class="atalho-item" type="button" onclick="_navegarParaSecao('contasReceber');fecharAtalhosMenu()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                  <span>A Receber</span>
+                </button>
+              </div>
+            </div>
+          </div><!-- /atalhosWrap -->
+
+          <!-- User menu ──────────────────────────────────────────────── -->
+          <div class="user-menu" id="userMenu">
+          <button class="user-menu-trigger" id="userMenuTrigger" type="button" onclick="toggleUserMenu()">
+            <div class="user-avatar" id="userAvatarSm">?</div>
+            <span class="user-menu-name" id="userMenuName">Usuário</span>
+            <svg class="user-menu-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+
+          <div class="user-menu-dropdown" id="userMenuDropdown">
+            <!-- Cabeçalho do dropdown -->
+            <div class="user-menu-header">
+              <div class="user-avatar user-avatar-lg" id="userAvatarLg">?</div>
+              <div style="min-width:0;overflow:hidden">
+                <div class="user-menu-fullname" id="userMenuFullname">Usuário</div>
+                <div class="user-menu-email" id="userMenuEmail">—</div>
+              </div>
+            </div>
+
+            <div class="user-menu-divider"></div>
+
+            <!-- Itens -->
+            <button class="user-menu-item" type="button" onclick="abrirPerfilUsuario();fecharUserMenu()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              Meu Perfil
+            </button>
+
+            <button class="user-menu-item" type="button" onclick="abrirModalTrocaSenha();fecharUserMenu()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              Alterar Senha
+            </button>
+
+            <button class="user-menu-item" type="button" onclick="toggleTheme();fecharUserMenu()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+              Alternar Tema
+            </button>
+
+            <div class="user-menu-divider"></div>
+
+            <button class="user-menu-item user-menu-item--logout" type="button" onclick="logout()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                <polyline points="16 17 21 12 16 7"/>
+                <line x1="21" y1="12" x2="9" y2="12"/>
+              </svg>
+              Sair
+            </button>
+          </div>
+        </div><!-- /user-menu -->
+        </div><!-- /topbar-right -->
+      </div><!-- /topbar -->
+
+      <!-- ── TOPNAV HORIZONTAL ─────────────────────────────────────────────── -->
+      <nav class="topnav" id="topnav">
+
+        <!-- Dashboard direto -->
+        <a href="#" class="topnav-item" id="menu-link-dashboard"
+           onclick="_navegarParaSecao('dashboard');return false;">📊 Dashboard</a>
+
+        <span class="topnav-sep"></span>
+
+        <!-- Cadastros -->
+        <div class="topnav-group" id="topnav-grupo-cadastros">
+          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('cadastros')">
+            📋 Cadastros <span class="topnav-arrow">▾</span>
+          </button>
+          <div class="topnav-drop" id="topnav-drop-cadastros">
+            <a href="#" id="menu-link-clientes"
+               onclick="_navegarParaSecao('clientes');return false;">👥 Clientes</a>
+            <a href="#" id="menu-link-fornecedores"
+               onclick="_navegarParaSecao('fornecedores');return false;">🏭 Fornecedores</a>
+            <div id="menu-colaboradores">
+              <a href="#" id="menu-link-colaboradores"
+                 onclick="_navegarParaSecao('colaboradores');return false;">👷 Colaboradores</a>
+            </div>
+            <a href="#" id="menu-link-produtos"
+               onclick="_navegarParaSecao('produtos');return false;">🏷️ Produtos</a>
+          </div>
+        </div>
+
+        <!-- Operações -->
+        <div class="topnav-group" id="topnav-grupo-operacoes">
+          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('operacoes')">
+            🧾 Operações <span class="topnav-arrow">▾</span>
+          </button>
+          <div class="topnav-drop" id="topnav-drop-operacoes">
+            <a href="#" id="menu-link-orcamentos"
+               onclick="_navegarParaSecao('orcamentos');return false;">📝 Orçamentos</a>
+            <a href="#" id="menu-link-vendas"
+               onclick="_navegarParaSecao('vendas');return false;">🧾 Vendas / NF-e</a>
+            <a href="#" id="menu-link-pedidosCompra"
+               onclick="_navegarParaSecao('pedidosCompra');return false;">🛒 Pedidos de Compra</a>
+            <a href="#" id="menu-link-estoque"
+               onclick="_navegarParaSecao('estoque');return false;">📦 Estoque</a>
+          </div>
+        </div>
+
+        <!-- Financeiro -->
+        <div class="topnav-group" id="topnav-grupo-financeiro">
+          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('financeiro')">
+            💰 Financeiro <span class="topnav-arrow">▾</span>
+          </button>
+          <div class="topnav-drop" id="topnav-drop-financeiro">
+            <div id="menu-contas-pagar">
+              <a href="#" id="menu-link-contasPagar"
+                 onclick="_navegarParaSecao('contasPagar');return false;">💳 Contas a Pagar</a>
+            </div>
+            <div id="menu-contas-receber">
+              <a href="#" id="menu-link-contasReceber"
+                 onclick="_navegarParaSecao('contasReceber');return false;">💰 Contas a Receber</a>
+            </div>
+            <a href="#" id="menu-link-dre"
+               onclick="_navegarParaSecao('dre');return false;">📊 DRE / Fluxo de Caixa</a>
+            <a href="#" id="menu-link-pedidos"
+               onclick="_navegarParaSecao('pedidos');return false;">📋 Pedidos</a>
+          </div>
+        </div>
+
+        <span class="topnav-sep"></span>
+
+        <!-- Sistema -->
+        <div class="topnav-group" id="topnav-grupo-sistema">
+          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('sistema')">
+            ⚙️ Sistema <span class="topnav-arrow">▾</span>
+          </button>
+          <div class="topnav-drop" id="topnav-drop-sistema">
+            <a href="#" id="menu-link-relatorios"
+               onclick="_navegarParaSecao('relatorios');return false;">📈 Relatórios</a>
+            <div id="menu-item-usuarios">
+              <a href="#" id="menu-link-usuarios"
+                 onclick="_navegarParaSecao('usuarios');return false;">🔐 Usuários</a>
+            </div>
+            <div id="menu-item-metas">
+              <a href="#" id="menu-link-metas"
+                 onclick="_navegarParaSecao('metas');return false;">🎯 Metas / KPIs</a>
+            </div>
+            <div id="menu-item-tokens">
+              <a href="#" id="menu-link-tokens"
+                 onclick="_navegarParaSecao('tokens');return false;">🔑 Tokens de API</a>
+            </div>
+          </div>
+        </div>
+
+      </nav>
+
+      <!-- ── DASHBOARD ─────────────────────────────────────────────────────── -->
+      <section id="dashboard" class="view-section">
+        <div class="dash-grid">
+
+          <!-- M1: Faturamento -->
+          <div class="dash-card dash-revenue">
+            <div class="dash-card-top">
+              <div class="dash-card-info">
+                <span class="dash-label">Faturamento Total</span>
+                <span class="dash-val" id="dashFatVal">—</span>
+                <span class="dash-sub" id="dashFatSub">— vendas</span>
+              </div>
+              <div class="dash-gauge-wrap">
+                <svg class="dash-gauge" viewBox="0 0 80 80">
+                  <circle class="g-track" cx="40" cy="40" r="32"/>
+                  <circle class="g-fill g-red" id="gRevenue" cx="40" cy="40" r="32" stroke-dasharray="201" stroke-dashoffset="201" transform="rotate(-90 40 40)"/>
+                  <text class="g-pct" id="gRevenuePct" x="40" y="45">0%</text>
+                </svg>
+                <span class="dash-gauge-label">Meta</span>
+              </div>
+            </div>
+            <svg class="dash-sparkline" id="chartRevenue" viewBox="0 0 300 80" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gradRevenue" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#e53e3e" stop-opacity="0.35"/>
+                  <stop offset="100%" stop-color="#e53e3e" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <path class="spark-area" id="sparkRevenueArea" fill="url(#gradRevenue)"/>
+              <path class="spark-line spark-red" id="sparkRevenueLine" fill="none"/>
+            </svg>
+          </div>
+
+          <!-- M2: Estoque -->
+          <div class="dash-card dash-inventory">
+            <span class="dash-label">Status do Estoque</span>
+            <div class="dash-inv-body">
+              <div class="dash-gauge-wrap">
+                <svg class="dash-gauge dash-gauge-lg" viewBox="0 0 100 100">
+                  <circle class="g-track" cx="50" cy="50" r="40"/>
+                  <circle class="g-fill g-green" id="gEstoque" cx="50" cy="50" r="40" stroke-dasharray="251" stroke-dashoffset="0" transform="rotate(-90 50 50)"/>
+                  <text class="g-val" id="gEstoqueVal" x="50" y="47">—</text>
+                  <text class="g-unit" x="50" y="62">itens</text>
+                </svg>
+                <span class="dash-gauge-label">Saúde</span>
+              </div>
+              <div class="dash-risk">
+                <span class="dash-risk-title">Itens em Risco</span>
+                <div id="dashRiskList"><span class="dash-empty">Carregando...</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- M3: Vendas bar chart + feed -->
+          <div class="dash-card dash-sales">
+            <div class="dash-card-top">
+              <span class="dash-label">Vendas — Últimos 7 dias</span>
+              <span class="dash-val-sm" id="dashSalesTotal">—</span>
+            </div>
+            <svg class="dash-bars" id="chartSales" viewBox="0 0 300 90" preserveAspectRatio="xMidYMax meet"></svg>
+            <div class="dash-feed">
+              <span class="dash-feed-title">Últimas Movimentações</span>
+              <div id="dashFeedList"><span class="dash-empty">Carregando...</span></div>
+            </div>
+          </div>
+
+          <!-- M4: Indicadores -->
+          <div class="dash-card dash-perf">
+            <span class="dash-label">Indicadores</span>
+            <div class="dash-metrics" id="dashMetrics"></div>
+          </div>
+
+        </div>
+        <!-- Dashboard por perfil (preenchido pelo JS para perfis restritos) -->
+        <div id="dashPerfil" style="display:none"></div>
+      </section>
+
+      <!-- ── PAINEL DE SEÇÕES ──────────────────────────────────────────────── -->
+      <div id="painelSecao">
+        <div class="painel-header">
+          <button class="painel-back" onclick="fecharPainel()">← Dashboard</button>
+          <span class="painel-titulo" id="painelTitulo"></span>
+        </div>
+        <div class="painel-body" id="painelBody">
+
+      <!-- ── ESTOQUE ────────────────────────────────────────────────────────── -->
+      <section id="estoque" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Total de Produtos</span>
+            <span class="sec-stat-val" id="estTotalCount">—</span>
+            <span class="sec-stat-sub">No catálogo</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Estoque Crítico</span>
+            <span class="sec-stat-val" id="estCriticoCount">—</span>
+            <span class="sec-stat-sub">Abaixo do mínimo</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Sem Estoque</span>
+            <span class="sec-stat-val" id="estZeradoCount">—</span>
+            <span class="sec-stat-sub">Zerado</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Controle de Estoque</h3><span>Visão rápida de disponibilidade</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Estoque Completo','inventoryBody',['Produto','SKU','Preço','Estoque','Status'])">🖨 PDF</button>
+              <button class="btn btn-secondary" onclick="exportarEstoqueCritico()">⚠ Exportar Críticos</button>
+              <button class="btn btn-primary" onclick="abrirModalAjusteEstoque()">+ Registrar Ajuste</button>
+            </div>
+          </div>
+          <input type="text" id="buscaProdutoEstoque" class="search-bar" placeholder="🔍 Buscar produto no estoque..."
+                 oninput="buscaServerSide('produtos', carregarProdutos, renderizarEstoque)" />
+          <table>
+            <thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody id="inventoryBody"><tr class="loading-row"><td colspan="6">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── PRODUTOS ───────────────────────────────────────────────────────── -->
+      <section id="produtos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-teal">
+            <span class="sec-stat-label">Total de Produtos</span>
+            <span class="sec-stat-val" id="prodTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Ativos</span>
+            <span class="sec-stat-val" id="prodAtivosCount">—</span>
+            <span class="sec-stat-sub">Em catálogo</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Inativos</span>
+            <span class="sec-stat-val" id="prodInativosCount">—</span>
+            <span class="sec-stat-sub">Fora de catálogo</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Catálogo de Produtos</h3><span>Histórico de cadastros e atualizações</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Produtos','produtosBody',['Produto','Unid.','Preço','Estoque','Mínimo','Status'])">🖨 PDF</button>
+              <button class="btn btn-primary" data-rbac="estoque" onclick="abrirModalCadastroProduto()">+ Novo Produto</button>
+            </div>
+          </div>
+          <input type="text" id="buscaProduto" class="search-bar" placeholder="🔍 Buscar produto..."
+                 oninput="buscaServerSide('produtos', carregarProdutos, renderizarProdutosTabela)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Produto</th><th>Unid.</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="produtosBody"><tr class="loading-row"><td colspan="7">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── PEDIDOS ────────────────────────────────────────────────────────── -->
+      <section id="pedidos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Em aberto</span>
+            <span class="sec-stat-val">—</span>
+            <span class="sec-stat-sub">Aguardando</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Concluídos</span>
+            <span class="sec-stat-val">—</span>
+            <span class="sec-stat-sub">Entregues</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Cancelados</span>
+            <span class="sec-stat-val">—</span>
+            <span class="sec-stat-sub">Cancelados</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Pedidos</h3><span>Acompanhamento operacional</span></div>
+          </div>
+          <div style="text-align:center;padding:48px 0;color:var(--muted)">
+            <div style="font-size:2.5rem;margin-bottom:12px">📋</div>
+            <strong>Módulo em desenvolvimento</strong>
+            <p style="margin:8px 0 0;font-size:.9rem">Os pedidos serão integrados em breve.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── VENDAS ─────────────────────────────────────────────────────────── -->
+      <section id="vendas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Total de NF-e</span>
+            <span class="sec-stat-val" id="vendasTotalCount">—</span>
+            <span class="sec-stat-sub">Registradas</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Faturamento Total</span>
+            <span class="sec-stat-val sec-stat-val-sm" id="vendasFaturamentoTotal">—</span>
+            <span class="sec-stat-sub">Acumulado</span>
+          </div>
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Última Venda</span>
+            <span class="sec-stat-val sec-stat-val-sm" id="vendasUltimaData">—</span>
+            <span class="sec-stat-sub">Data</span>
+          </div>
+        </div>
+        <div class="card" id="historico">
+          <div class="section-title">
+            <div><h3>Histórico de Vendas</h3><span>NF-e registradas — mais recentes primeiro</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarVendas()">⬇ Exportar CSV</button>
+              <button class="btn btn-primary"   onclick="abrirModalNovaVenda()">+ Nova Venda</button>
+            </div>
+          </div>
+          <input type="text" id="buscaVenda" class="search-bar" placeholder="🔍 Buscar por NF-e ou fornecedor..."
+                 oninput="buscaServerSide('vendas', carregarVendas, renderizarSalesHistory)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>NF-e</th><th>Data</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="historyBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── CLIENTES ───────────────────────────────────────────────────────── -->
+      <section id="clientes" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Total de Clientes</span>
+            <span class="sec-stat-val" id="clientesTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Ativos</span>
+            <span class="sec-stat-val" id="clientesAtivosCount">—</span>
+            <span class="sec-stat-sub">Em atividade</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Inativos</span>
+            <span class="sec-stat-val" id="clientesInativosCount">—</span>
+            <span class="sec-stat-sub">Pausados</span>
+          </div>
+        </div>
+
+        <!-- Tabela de clientes -->
+        <div class="card" id="historicoClientes">
+          <div class="section-title">
+            <div>
+              <h3>Histórico de Clientes</h3>
+              <span>Cadastros e atualizações — mais recentes primeiro</span>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Clientes','clientesBody',['Cód.','Nome','Situação'])">🖨 PDF</button>
+              <button class="btn btn-secondary" onclick="exportarClientes()">⬇ CSV</button>
+              <button class="btn btn-primary"   onclick="abrirModalCadastroCliente()">+ Novo Cadastro</button>
+            </div>
+          </div>
+          <input type="text" id="buscaCliente" class="search-bar" placeholder="🔍 Buscar cliente por nome, CPF/CNPJ..."
+                 oninput="buscaServerSide('clientes', carregarClientes, renderizarClientesHistory)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Cód.</th><th>Nome</th><th>Situação</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="clientesBody"><tr class="loading-row"><td colspan="4">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── FORNECEDORES ───────────────────────────────────────────────────── -->
+      <section id="fornecedores" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Total de Fornecedores</span>
+            <span class="sec-stat-val" id="fornTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Última Atualização</span>
+            <span class="sec-stat-val sec-stat-val-xs" id="fornUltimoNome">—</span>
+            <span class="sec-stat-sub">Mais recente</span>
+          </div>
+        </div>
+        <div class="card" id="historicoFornecedores">
+          <div class="section-title">
+            <div><h3>Fornecedores</h3><span>Histórico de cadastros e atualizações</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Fornecedores','fornecedoresBody',['Empresa','CNPJ','Telefone','E-mail'])">🖨 PDF</button>
+              <button class="btn btn-primary" onclick="abrirModalCadastroFornecedor()">+ Novo Fornecedor</button>
+            </div>
+          </div>
+          <input type="text" id="buscaFornecedor" class="search-bar" placeholder="🔍 Buscar fornecedor..."
+                 oninput="buscaServerSide('fornecedores', carregarFornecedores, renderizarFornecedores)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Empresa</th><th>CNPJ</th><th>Telefone</th><th>E-mail</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="fornecedoresBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── COLABORADORES ──────────────────────────────────────────────────── -->
+      <section id="colaboradores" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-violet">
+            <span class="sec-stat-label">Total de Colaboradores</span>
+            <span class="sec-stat-val" id="colabTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Ativos</span>
+            <span class="sec-stat-val" id="colabAtivosCount">—</span>
+            <span class="sec-stat-sub">Em atividade</span>
+          </div>
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Afastados / Inativos</span>
+            <span class="sec-stat-val" id="colabInativosCount">—</span>
+            <span class="sec-stat-sub">Fora</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Colaboradores</h3><span>Histórico de cadastros e atualizações</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroColaborador()">+ Novo Colaborador</button>
+          </div>
+          <input type="text" id="buscaColaborador" class="search-bar" placeholder="🔍 Buscar colaborador..."
+                 oninput="buscaServerSide('funcionarios', carregarFuncionarios, renderizarFuncionarios)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Nome</th><th>CPF</th><th>Cargo</th><th>E-mail</th><th>Telefone</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="colaboradoresBody"><tr class="loading-row"><td colspan="7">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── USUÁRIOS ───────────────────────────────────────────────────────── -->
+      <section id="usuarios" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-purple">
+            <span class="sec-stat-label">Total de Usuários</span>
+            <span class="sec-stat-val" id="userTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Ativos</span>
+            <span class="sec-stat-val" id="userAtivosCount">—</span>
+            <span class="sec-stat-sub">Com acesso</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Inativos / Bloqueados</span>
+            <span class="sec-stat-val" id="userInativosCount">—</span>
+            <span class="sec-stat-sub">Sem acesso</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Usuários Cadastrados</h3><span>Contas de acesso ao sistema</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroUsuario()">+ Novo Usuário</button>
+          </div>
+          <input type="text" class="search-bar" placeholder="🔍 Buscar usuário..."
+                 oninput="filtrarTabela(this, 'usuariosBody')" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Login</th><th>Colaborador</th><th>Perfil</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="usuariosBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── CONTAS A PAGAR ────────────────────────────────────────────────── -->
+      <section id="contasPagar" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats" id="resumoContasPagar">
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Total em aberto</span>
+            <span class="sec-stat-val sec-stat-val-sm" id="cpTotalAberto">R$ 0,00</span>
+            <span class="sec-stat-sub">Parcelas pendentes</span>
+          </div>
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Parcelas em aberto</span>
+            <span class="sec-stat-val" id="cpQtdAberto">0</span>
+            <span class="sec-stat-sub">Em aberto</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Parcelas vencidas</span>
+            <span class="sec-stat-val" id="cpQtdVencidas">0</span>
+            <span class="sec-stat-sub">Vencidas</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Total vencido</span>
+            <span class="sec-stat-val sec-stat-val-sm" id="cpTotalVencido">R$ 0,00</span>
+            <span class="sec-stat-sub">Atenção</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Contas a Pagar</h3><span>Parcelas de NF-e registradas</span></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button class="btn btn-secondary" id="cpFiltroTodas"   onclick="filtrarContasPagar('TODAS')"   style="font-size:.78rem;padding:.3rem .7rem">Todas</button>
+              <button class="btn btn-secondary" id="cpFiltroAbertas" onclick="filtrarContasPagar('ABERTA')"  style="font-size:.78rem;padding:.3rem .7rem">Abertas</button>
+              <button class="btn btn-secondary" id="cpFiltroVencidas" onclick="filtrarContasPagar('VENCIDA')" style="font-size:.78rem;padding:.3rem .7rem">Vencidas</button>
+              <button class="btn btn-secondary" id="cpFiltroPagas"   onclick="filtrarContasPagar('PAGA')"    style="font-size:.78rem;padding:.3rem .7rem">Pagas</button>
+            </div>
+          </div>
+          <table class="history-table wide-table">
+            <thead>
+              <tr>
+                <th>NF-e</th>
+                <th>Parcela</th>
+                <th>Fornecedor</th>
+                <th>Forma Pag.</th>
+                <th>Valor</th>
+                <th>Vencimento</th>
+                <th>Pagamento</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="contasPagarBody">
+              <tr><td colspan="9" class="empty">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── CONTAS A RECEBER ──────────────────────────────────────────────── -->
+      <section id="contasReceber" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Parcelas em aberto</span>
+            <span class="sec-stat-val" id="crQtdAberto">0</span>
+            <span class="sec-stat-sub">Em aberto</span>
+          </div>
+          <div class="sec-stat sec-stat-red">
+            <span class="sec-stat-label">Parcelas vencidas</span>
+            <span class="sec-stat-val" id="crQtdVencidas">0</span>
+            <span class="sec-stat-sub">Vencidas</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Total a receber</span>
+            <span class="sec-stat-val sec-stat-val-sm" id="crTotalAberto">R$ 0,00</span>
+            <span class="sec-stat-sub">Previsto</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Contas a Receber</h3><span>Parcelas geradas pelas vendas</span></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button class="btn btn-secondary" id="crFiltroTodas"    onclick="filtrarContasReceber('TODAS')"    style="font-size:.78rem;padding:.3rem .7rem">Todas</button>
+              <button class="btn btn-secondary" id="crFiltroAbertas"  onclick="filtrarContasReceber('ABERTA')"   style="font-size:.78rem;padding:.3rem .7rem">Abertas</button>
+              <button class="btn btn-secondary" id="crFiltroVencidas" onclick="filtrarContasReceber('VENCIDA')"  style="font-size:.78rem;padding:.3rem .7rem">Vencidas</button>
+              <button class="btn btn-secondary" id="crFiltroRecebidas" onclick="filtrarContasReceber('RECEBIDA')" style="font-size:.78rem;padding:.3rem .7rem">Recebidas</button>
+            </div>
+          </div>
+          <table class="history-table wide-table">
+            <thead>
+              <tr>
+                <th>Venda</th>
+                <th>Cliente</th>
+                <th>Parcela</th>
+                <th>Forma Pag.</th>
+                <th>Valor</th>
+                <th>Vencimento</th>
+                <th>Recebimento</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="contasReceberBody">
+              <tr><td colspan="9" class="empty">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── RELATÓRIOS ─────────────────────────────────────────────────────── -->
+      <section id="relatorios" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-amber interactive-card" onclick="mostrarDetalhesRelatorio('produtos')">
+            <span class="sec-stat-label">Estoque crítico</span>
+            <span class="sec-stat-val">Top 5</span>
+            <span class="sec-stat-sub">Clique para detalhes</span>
+          </div>
+          <div class="sec-stat sec-stat-green interactive-card" onclick="mostrarDetalhesRelatorio('margem')">
+            <span class="sec-stat-label">Margem por Produto</span>
+            <span class="sec-stat-val">%</span>
+            <span class="sec-stat-sub">Clique para detalhes</span>
+          </div>
+          <div class="sec-stat sec-stat-orange interactive-card" onclick="mostrarDetalhesRelatorio('giro')">
+            <span class="sec-stat-label">Estoque em Risco</span>
+            <span class="sec-stat-val">⚠</span>
+            <span class="sec-stat-sub">Clique para detalhes</span>
+          </div>
+          <div class="sec-stat sec-stat-blue interactive-card" onclick="mostrarDetalhesRelatorio('entregas')">
+            <span class="sec-stat-label">Resumo de Vendas</span>
+            <span class="sec-stat-val">📊</span>
+            <span class="sec-stat-sub">Clique para detalhes</span>
+          </div>
+        </div>
+        <div class="card" id="detalhesRelatorio" style="display:none">
+          <div class="section-title">
+            <div>
+              <h3 id="tituloDetalheRelatorio">Detalhes do Relatório</h3>
+              <span id="subtituloDetalheRelatorio">Selecione um card acima</span>
+            </div>
+          </div>
+          <div id="conteudoDetalheRelatorio"></div>
+        </div>
+
+        <!-- ── PAINEL DE LOGS ──────────────────────────────────────────────── -->
+        <div class="card" id="painelLogs">
+          <div class="section-title">
+            <div>
+              <h3 style="margin:0">Atividades</h3>
+              <span style="font-size:.8rem;color:var(--text-muted)">Logins, cadastros e alterações</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn btn-secondary" onclick="carregarAtividades()" title="Atualizar">&#8635; Atualizar</button>
+              <button class="btn btn-primary" onclick="abrirLogsTecnicosNovaGuia()" title="Abrir log de acesso à API em nova guia">&#8599; Acesso API</button>
+              <button class="btn btn-primary" onclick="abrirBancoDadosNovaGuia()" title="Visualizar banco de dados em nova guia">&#8599; Banco de Dados</button>
+            </div>
+          </div>
+
+          <div id="atividadesLista" style="min-height:180px">
+            <div style="text-align:center;padding:40px;color:var(--text-muted)">Carregando atividades...</div>
+          </div>
+          <div id="atividadesPaginacao" style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center"></div>
+        </div>
+      </section>
+
+      <!-- ── ORÇAMENTOS ────────────────────────────────────────────────────── -->
+      <section id="orcamentos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Total</span>
+            <span class="sec-stat-val" id="orcTotalCount">—</span>
+            <span class="sec-stat-sub">Orçamentos</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Aprovados</span>
+            <span class="sec-stat-val" id="orcAprovadosCount">—</span>
+            <span class="sec-stat-sub">Período</span>
+          </div>
+          <div class="sec-stat sec-stat-amber">
+            <span class="sec-stat-label">Em Aberto</span>
+            <span class="sec-stat-val" id="orcAbertosCount">—</span>
+            <span class="sec-stat-sub">Aguardando</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Orçamentos</h3><span>Propostas enviadas a clientes</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Orçamentos','orcamentosBody',['Nº','Cliente','Vendedor','Validade','Total','Status'])">🖨 PDF</button>
+              <button class="btn btn-primary" onclick="abrirModalNovoOrcamento()">+ Novo Orçamento</button>
+            </div>
+          </div>
+          <input type="text" id="buscaOrcamento" class="search-bar" placeholder="🔍 Buscar por cliente, número ou status..."
+                 oninput="debounce('orcamentos',()=>{carregarOrcamentos(1)},350)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Nº</th><th>Cliente</th><th>Vendedor</th><th>Validade</th><th>Total</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="orcamentosBody"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody>
+          </table>
+          <div id="orcamentosPaginacao" style="display:flex;gap:8px;justify-content:center;margin-top:14px;align-items:center"></div>
+        </div>
+      </section>
+
+      <!-- ── PEDIDOS DE COMPRA ──────────────────────────────────────────────── -->
+      <section id="pedidosCompra" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Total</span>
+            <span class="sec-stat-val" id="pcTotalCount">—</span>
+            <span class="sec-stat-sub">Pedidos</span>
+          </div>
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Pendentes</span>
+            <span class="sec-stat-val" id="pcPendentesCount">—</span>
+            <span class="sec-stat-sub">Enviados / Parcial</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Recebidos</span>
+            <span class="sec-stat-val" id="pcRecebidosCount">—</span>
+            <span class="sec-stat-sub">Concluídos</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Pedidos de Compra</h3><span>Compras enviadas a fornecedores</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Pedidos de Compra','pedidosCompraBody',['Nº','Fornecedor','Previsão','Total','Status'])">🖨 PDF</button>
+              <button class="btn btn-primary" onclick="abrirModalNovoPedidoCompra()">+ Novo Pedido</button>
+            </div>
+          </div>
+          <input type="text" id="buscaPedidoCompra" class="search-bar" placeholder="🔍 Buscar por fornecedor, número ou status..."
+                 oninput="debounce('pedidosCompra',()=>{carregarPedidosCompra(1)},350)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Nº</th><th>Fornecedor</th><th>Previsão</th><th>Total</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="pedidosCompraBody"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody>
+          </table>
+          <div id="pedidosCompraPaginacao" style="display:flex;gap:8px;justify-content:center;margin-top:14px;align-items:center"></div>
+        </div>
+      </section>
+
+      <!-- ── DRE + FLUXO DE CAIXA ──────────────────────────────────────────── -->
+      <section id="dre" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="card">
+          <div class="section-title">
+            <div><h3>DRE — Demonstrativo de Resultado</h3><span>Receitas, custos e resultado operacional</span></div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="dreMes" onchange="carregarDRE()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
+                <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+                <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+                <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+                <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+              </select>
+              <select id="dreAno" onchange="carregarDRE()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
+              </select>
+              <button class="btn btn-secondary" onclick="exportarPDF('DRE','dreTabela',['Item','Valor','%'])">🖨 PDF</button>
+            </div>
+          </div>
+          <div id="dreContainer" style="min-height:200px">
+            <div style="text-align:center;padding:40px;color:var(--muted)">Selecione o período</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:0">
+          <div class="section-title">
+            <div><h3>Fluxo de Caixa</h3><span>Entradas e saídas projetadas</span></div>
+            <select id="fluxoMeses" onchange="carregarFluxoCaixa()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
+              <option value="2">2 meses</option>
+              <option value="3" selected>3 meses</option>
+              <option value="6">6 meses</option>
+            </select>
+          </div>
+          <div id="fluxoContainer" style="min-height:180px">
+            <div style="text-align:center;padding:40px;color:var(--muted)">Carregando...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── METAS / KPIs ─────────────────────────────────────────────────── -->
+      <section id="metas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="card">
+          <div class="section-title">
+            <div>
+              <h3>Metas e KPIs</h3>
+              <span>Acompanhe o progresso das metas do período</span>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="carregarMetas()" title="Atualizar">&#8635; Atualizar</button>
+              <button class="btn btn-primary" id="btnNovaMeta" onclick="abrirModalMeta()">+ Nova Meta</button>
+            </div>
+          </div>
+          <div id="metasContainer" style="display:flex;flex-direction:column;gap:12px;padding:4px 0">
+            <div style="text-align:center;padding:40px;color:var(--muted)">Carregando metas...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TOKENS DE API ──────────────────────────────────────────────────── -->
+      <section id="tokens" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="card">
+          <div class="section-title">
+            <div>
+              <h3>Tokens de API</h3>
+              <span>Gerencie tokens para integração com sistemas externos</span>
+            </div>
+            <button class="btn btn-primary" onclick="abrirModalGerarToken()">+ Gerar Token</button>
+          </div>
+          <div class="alert-box" style="margin:8px 0 16px;font-size:.83rem;color:var(--muted);background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.25);border-radius:8px;padding:10px 14px">
+            ⚠ Tokens concedem acesso à API sem login. Mantenha-os em segredo e revogue quando não forem mais necessários.
+          </div>
+          <table class="history-table">
+            <thead>
+              <tr><th>Nome</th><th>Escopo</th><th>Criado por</th><th>Criado em</th><th>Expira em</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="tokensBody"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+        </div><!-- /painelBody -->
+      </div><!-- /painelSecao -->
+
+    </main>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO USUÁRIO ══════════════════════════════════════════ -->
+  <div id="modalCadastroUsuario" class="modal-overlay" style="display:none" onclick="fecharModalCadastroUsuario()">
+    <div class="modal-box" style="max-width:600px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Novo Usuário</h3>
+        <button class="modal-close" onclick="fecharModalCadastroUsuario()" title="Fechar">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarUsuario(event)" style="padding-top:8px">
+        <div class="field full">
+          <label for="colabUsuario">Colaborador</label>
+          <select id="colabUsuario"></select>
+        </div>
+        <div class="field full">
+          <label for="perfilUsuario">Perfil de Acesso</label>
+          <select id="perfilUsuario" required></select>
+        </div>
+        <div class="field"><label for="loginUsuario">Login</label>
+          <input type="text" id="loginUsuario" placeholder="Nome de usuário único" required /></div>
+        <div class="field"><label for="emailUsuario">E-mail de acesso</label>
+          <input type="email" id="emailUsuario" placeholder="email@empresa.com" /></div>
+        <div class="field"><label for="senhaUsuario">Senha</label>
+          <input type="password" id="senhaUsuario" placeholder="Mínimo 8 caracteres (letras e números)" required /></div>
+        <div class="field"><label for="confirmarSenha">Confirmar Senha</label>
+          <input type="password" id="confirmarSenha" placeholder="Repita a senha" required /></div>
+        <div class="field"><label for="statusUsuario">Status</label>
+          <select id="statusUsuario">
+            <option value="ATIVO">Ativo</option>
+            <option value="INATIVO">Inativo</option>
+          </select></div>
+        <div class="field full">
+          <div class="card" style="background:var(--surface-strong);border:1px solid var(--border);padding:16px">
+            <strong>Permissões por perfil:</strong>
+            <ul style="margin:10px 0 0 20px;line-height:1.8">
+              <li>🔑 <strong>ADMIN</strong> — Acesso total ao sistema</li>
+              <li>🔷 <strong>SUPERVISOR</strong> — Tudo, exceto gerenciar usuários</li>
+              <li>💰 <strong>FINANCEIRO</strong> — Dashboard, NF-e, Contas, Fornecedores</li>
+              <li>📦 <strong>ESTOQUE</strong> — Dashboard, Produtos e Fornecedores</li>
+              <li>🛒 <strong>COMPRAS</strong> — Fornecedores, Produtos, Pedidos de Compra, Estoque</li>
+              <li>💼 <strong>VENDAS</strong> — Clientes, Produtos, Orçamentos, Vendas</li>
+              <li>👤 <strong>ATENDENTE</strong> — Dashboard e Clientes</li>
+            </ul>
+          </div>
+        </div>
+        <div class="field full">
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Criar Usuário</button>
+            <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroUsuario()">Cancelar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO CLIENTE ═══════════════════════════════════════════ -->
+  <div id="modalCadastroCliente" class="modal-overlay" style="display:none" onclick="fecharModalCadastroCliente()">
+    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Novo Cliente</h3>
+        <button class="modal-close" onclick="fecharModalCadastroCliente()" title="Fechar">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarCliente(event)" style="padding-top:8px">
+        <div class="field"><label for="nomeCliente">Nome Completo</label>
+          <input type="text" id="nomeCliente" placeholder="Nome completo" required /></div>
+        <div class="field"><label for="tipoPessoaCliente">Tipo de Pessoa</label>
+          <select id="tipoPessoaCliente" required>
+            <option value="FISICA">Física</option><option value="JURIDICA">Jurídica</option>
+          </select></div>
+        <div class="field"><label for="cpfCnpjCliente">CPF / CNPJ</label>
+          <input type="text" id="cpfCnpjCliente" placeholder="000.000.000-00" required /></div>
+        <div class="field"><label for="rgInscricaoCliente">RG / Inscrição Estadual</label>
+          <input type="text" id="rgInscricaoCliente" placeholder="Documento secundário" /></div>
+        <div class="field"><label for="dataNascimentoCliente">Data de Nascimento / Abertura</label>
+          <input type="date" id="dataNascimentoCliente" /></div>
+        <div class="field"><label for="emailCliente">E-mail</label>
+          <input type="email" id="emailCliente" placeholder="email@exemplo.com" /></div>
+        <div class="field"><label for="foneCliente">Telefone</label>
+          <input type="tel" id="foneCliente" placeholder="(00) 0000-0000" /></div>
+        <div class="field"><label for="celularCliente">Celular</label>
+          <input type="tel" id="celularCliente" placeholder="(00) 00000-0000" /></div>
+        <div class="field full"><label for="enderCliente">Endereço</label>
+          <input type="text" id="enderCliente" placeholder="Rua/Avenida" /></div>
+        <div class="field"><label for="numeroCliente">Número</label>
+          <input type="text" id="numeroCliente" placeholder="Número" /></div>
+        <div class="field"><label for="complementoCliente">Complemento</label>
+          <input type="text" id="complementoCliente" placeholder="Casa, bloco, sala..." /></div>
+        <div class="field"><label for="bairroCliente">Bairro</label>
+          <input type="text" id="bairroCliente" placeholder="Bairro" /></div>
+        <div class="field"><label for="cepCliente">CEP</label>
+          <input type="text" id="cepCliente" placeholder="00000-000" onblur="buscarCep(this.value, 'Cliente')" /></div>
+        <div class="field"><label for="estadoCliente">Estado</label>
+          <select id="estadoCliente" onchange="renderizarSelectCidadesCliente(this.value)">
+            <option value="">Selecione o estado</option>
+          </select></div>
+        <div class="field"><label for="cidadeCliente">Cidade</label>
+          <select id="cidadeCliente"><option value="">Selecione a cidade</option></select></div>
+        <div class="field"><label for="statusCliente">Status</label>
+          <select id="statusCliente">
+            <option value="ATIVO">Ativo</option><option value="INATIVO">Inativo</option>
+          </select></div>
+        <div class="field full"><label for="observacoesCliente">Observações</label>
+          <textarea id="observacoesCliente" placeholder="Informações adicionais"></textarea></div>
+        <div class="field full">
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Cadastrar Cliente</button>
+            <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroCliente()">Cancelar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL ÁREA RESTRITA ═════════════════════════════════════════════ -->
+  <div id="modalAreaRestrita" class="modal-overlay" style="display:none" onclick="fecharAreaRestrita()">
+    <div style="
+      background:var(--surface);border:1px solid var(--border);border-radius:16px;
+      max-width:400px;width:90%;padding:40px 32px;text-align:center;
+      box-shadow:0 24px 60px rgba(0,0,0,.5);
+      animation:arSlide .25s ease;position:relative;
+    " onclick="event.stopPropagation()">
+      <style>@keyframes arSlide{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:translateY(0)}}</style>
+      <div style="width:72px;height:72px;border-radius:50%;margin:0 auto 20px;background:rgba(196,26,26,.12);border:2px solid rgba(196,26,26,.3);display:flex;align-items:center;justify-content:center;font-size:2rem">🔒</div>
+      <div style="font-size:1.15rem;font-weight:800;color:var(--text);margin-bottom:6px;letter-spacing:-.01em">Área Restrita</div>
+      <div id="arSecaoNome" style="font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#e32b2b;margin-bottom:14px"></div>
+      <p style="font-size:.87rem;color:var(--muted);line-height:1.55;margin:0 0 8px">Você não tem permissão para acessar esta seção.</p>
+      <p style="font-size:.8rem;color:var(--dim);margin:0 0 28px">Perfil atual: <strong id="arPerfilNome" style="color:var(--text)"></strong></p>
+      <button onclick="fecharAreaRestrita()" style="background:linear-gradient(135deg,#c41a1a,#8b0f0f);color:#fff;border:none;border-radius:8px;padding:10px 32px;font-size:.88rem;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(196,26,26,.35)">Entendido</button>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL DE EDIÇÃO ════════════════════════════════════════════════ -->
+  <div id="editModalOverlay" class="modal-overlay" style="display:none" onclick="fecharModalEdicao()">
+    <div class="modal-box" style="max-width:600px;width:90%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="editModalTitulo">Editar</h3>
+        <button class="modal-close" onclick="fecharModalEdicao()" title="Fechar">✕</button>
+      </div>
+      <form id="editModalForm" class="form-grid" onsubmit="salvarEdicao(event)" style="padding:16px 0 0">
+        <div id="editModalCampos"></div>
+        <div class="field full" style="margin-top:8px">
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Salvar alterações</button>
+            <button class="btn btn-secondary" type="button" onclick="fecharModalEdicao()">Cancelar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL DE DETALHES DA VENDA ════════════════════════════════════════ -->
+  <div id="modalOverlay" class="modal-overlay" style="display:none" onclick="fecharModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="modalTitulo">Itens da Venda</h3>
+        <button class="modal-close" onclick="fecharModal()" title="Fechar">✕</button>
+      </div>
+      <div id="modalConteudo"></div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO PRODUTO ══════════════════════════════════════════════ -->
+  <div id="modalCadastroProduto" class="modal-overlay" style="display:none" onclick="fecharModalCadastroProduto()">
+    <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Novo Produto</h3>
+        <button class="modal-close" onclick="fecharModalCadastroProduto()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarProduto(event)">
+        <div class="field full"><label for="descProd">Descrição</label>
+          <input type="text" id="descProd" placeholder="Nome do produto" required /></div>
+        <div class="field"><label for="undProd">Unidade</label>
+          <select id="undProd">
+            <option value="UN">Unidade</option><option value="KG">Quilograma</option>
+            <option value="CX">Caixa</option><option value="LT">Litro</option>
+            <option value="MT">Metro</option><option value="PC">Peça</option>
+          </select></div>
+        <div class="field"><label for="precoVendaProd">Preço de Venda (R$)</label>
+          <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="0,00" /></div>
+        <div class="field"><label for="saldoProdCad">Estoque Atual</label>
+          <input type="number" id="saldoProdCad" min="0" step="0.001" placeholder="0" /></div>
+        <div class="field"><label for="estoqueMinimoInput">Estoque Mínimo</label>
+          <input type="number" id="estoqueMinimoInput" min="0" step="0.001" placeholder="0" /></div>
+        <div class="field"><label for="marcaProd">Marca</label>
+          <select id="marcaProd"><option value="">— Selecione —</option></select></div>
+        <div class="field"><label for="grupoProd">Grupo / Categoria</label>
+          <select id="grupoProd"><option value="">— Selecione —</option></select></div>
+        <div class="field"><label for="codBarrasProd">Cód. de Barras</label>
+          <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
+        <div class="field"><label for="statusProdutoForm">Status</label>
+          <select id="statusProdutoForm">
+            <option value="ATIVO">Ativo</option>
+            <option value="INATIVO">Inativo</option>
+          </select></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Cadastrar Produto</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroProduto()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CONFIRMAÇÃO GLOBAL ════════════════════════════════════════════ -->
+  <div id="modalConfirmar" class="modal-overlay" style="display:none" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:400px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalConfirmarTitulo">Confirmar</h3>
+      </div>
+      <p id="modalConfirmarMsg" style="padding:16px 24px 8px;color:var(--muted);font-size:.9rem;line-height:1.5"></p>
+      <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
+        <button class="btn btn-secondary" id="modalConfirmarNao">Cancelar</button>
+        <button class="btn" id="modalConfirmarSim" style="background:var(--danger);color:#fff">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO FORNECEDOR ════════════════════════════════════════════ -->
+  <div id="modalCadastroFornecedor" class="modal-overlay" style="display:none" onclick="fecharModalCadastroFornecedor()">
+    <div class="modal-box" style="max-width:720px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Novo Fornecedor</h3>
+        <button class="modal-close" onclick="fecharModalCadastroFornecedor()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarFornecedor(event)">
+        <div class="field full"><label for="nomeFornecedor">Razão Social / Nome</label>
+          <input type="text" id="nomeFornecedor" placeholder="Nome ou razão social" required /></div>
+        <div class="field"><label for="cnpjFornecedor">CNPJ / CPF</label>
+          <input type="text" id="cnpjFornecedor" placeholder="00.000.000/0001-00" /></div>
+        <div class="field"><label for="telefoneFornecedor">Telefone</label>
+          <input type="tel" id="telefoneFornecedor" placeholder="(00) 0000-0000" /></div>
+        <div class="field"><label for="emailFornecedor">E-mail</label>
+          <input type="email" id="emailFornecedor" placeholder="contato@empresa.com" /></div>
+        <div class="field"><label for="cepFornecedor">CEP</label>
+          <input type="text" id="cepFornecedor" placeholder="00000-000" onblur="buscarCep(this.value,'Fornecedor')" /></div>
+        <div class="field"><label for="bairroFornecedor">Bairro</label>
+          <input type="text" id="bairroFornecedor" placeholder="Bairro" /></div>
+        <div class="field full"><label for="enderFornecedor">Endereço</label>
+          <input type="text" id="enderFornecedor" placeholder="Logradouro" /></div>
+        <div class="field"><label for="estadoFornecedor">Estado</label>
+          <select id="estadoFornecedor" onchange="renderizarSelectCidadesFornecedor(this.value)">
+            <option value="">Selecione o estado</option>
+          </select></div>
+        <div class="field"><label for="cidadeFornecedor">Cidade</label>
+          <select id="cidadeFornecedor"><option value="">Selecione a cidade</option></select></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Cadastrar Fornecedor</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroFornecedor()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL NOVA VENDA ══════════════════════════════════════════════════════ -->
+  <div id="modalNovaVenda" class="modal-overlay" style="display:none" onclick="fecharModalNovaVenda()">
+    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Nova Venda / NF-e</h3>
+        <button class="modal-close" onclick="fecharModalNovaVenda()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="salvarVenda(event)">
+        <div class="field"><label for="cliente">Cliente</label>
+          <select id="cliente" required><option value="">Selecione um cliente</option></select></div>
+        <div class="field"><label for="funcionarioVenda">Vendedor</label>
+          <select id="funcionarioVenda" required><option value="">Selecione o vendedor</option></select></div>
+        <div class="field"><label for="condicaoPagamentoVenda">Condição de Pagamento</label>
+          <select id="condicaoPagamentoVenda"><option value="">À vista (sem parcelas)</option></select></div>
+        <div class="field full">
+          <label>Itens da Venda</label>
+          <div id="itensVenda"></div>
+          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemVenda()">+ Adicionar Item</button>
+        </div>
+        <div class="field full"><label for="observacao">Observações</label>
+          <input type="text" id="observacao" placeholder="Observações da venda..." /></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Registrar Venda</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalNovaVenda()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO COLABORADOR ═══════════════════════════════════════════ -->
+  <div id="modalCadastroColaborador" class="modal-overlay" style="display:none" onclick="fecharModalCadastroColaborador()">
+    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Novo Colaborador</h3>
+        <button class="modal-close" onclick="fecharModalCadastroColaborador()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarFuncionario(event)">
+        <div class="field full"><label for="nomeColab">Nome Completo</label>
+          <input type="text" id="nomeColab" placeholder="Nome completo do colaborador" required /></div>
+        <div class="field"><label for="cpfColab">CPF</label>
+          <input type="text" id="cpfColab" placeholder="000.000.000-00" required /></div>
+        <div class="field"><label for="rgColab">RG</label>
+          <input type="text" id="rgColab" placeholder="Documento RG" /></div>
+        <div class="field"><label for="dataNascColab">Data de Nascimento</label>
+          <input type="date" id="dataNascColab" /></div>
+        <div class="field"><label for="sexoColab">Sexo</label>
+          <select id="sexoColab">
+            <option value="">Não informado</option>
+            <option value="M">Masculino</option>
+            <option value="F">Feminino</option>
+            <option value="OUTRO">Outro</option>
+          </select></div>
+        <div class="field"><label for="idCargoColab">Cargo</label>
+          <select id="idCargoColab"><option value="">Selecione um cargo</option></select></div>
+        <div class="field"><label for="salarioColab">Salário (R$)</label>
+          <input type="number" id="salarioColab" min="0" step="0.01" placeholder="0,00" /></div>
+        <div class="field"><label for="admissaoColab">Data de Admissão</label>
+          <input type="date" id="admissaoColab" /></div>
+        <div class="field"><label for="emailColab">E-mail</label>
+          <input type="email" id="emailColab" placeholder="email@empresa.com" /></div>
+        <div class="field"><label for="foneColab">Telefone</label>
+          <input type="tel" id="foneColab" placeholder="(00) 0000-0000" /></div>
+        <div class="field"><label for="cepColab">CEP</label>
+          <input type="text" id="cepColab" placeholder="00000-000" onblur="buscarCep(this.value, 'Colab')" /></div>
+        <div class="field"><label for="bairroColab">Bairro</label>
+          <input type="text" id="bairroColab" placeholder="Bairro" /></div>
+        <div class="field full"><label for="enderColab">Endereço</label>
+          <input type="text" id="enderColab" placeholder="Rua, Avenida..." /></div>
+        <div class="field"><label for="numColab">Número</label>
+          <input type="text" id="numColab" placeholder="Nº" /></div>
+        <div class="field"><label for="complColab">Complemento</label>
+          <input type="text" id="complColab" placeholder="Apto, Sala..." /></div>
+        <div class="field"><label for="estadoColab">Estado</label>
+          <select id="estadoColab" onchange="renderizarSelectCidadesColab(this.value)">
+            <option value="">Selecione o estado</option>
+          </select></div>
+        <div class="field"><label for="cidadeColab">Cidade</label>
+          <select id="cidadeColab"><option value="">Selecione a cidade</option></select></div>
+        <div class="field"><label for="statusColab">Status</label>
+          <select id="statusColab">
+            <option value="ATIVO">Ativo</option>
+            <option value="AFASTADO">Afastado</option>
+            <option value="INATIVO">Inativo</option>
+          </select></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Cadastrar Colaborador</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroColaborador()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL AJUSTE ESTOQUE ══════════════════════════════════════════════════ -->
+  <div id="modalAjusteEstoque" class="modal-overlay" style="display:none" onclick="fecharModalAjusteEstoque()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Registrar Ajuste de Estoque</h3>
+        <button class="modal-close" onclick="fecharModalAjusteEstoque()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="cadastrarAjusteEstoque(event)">
+        <div class="field full"><label for="ajusteProduto">Produto</label>
+          <select id="ajusteProduto" required><option value="">Selecione um produto</option></select></div>
+        <div class="field"><label for="ajusteTipoMovimento">Tipo</label>
+          <select id="ajusteTipoMovimento">
+            <option value="ENTRADA">Entrada</option>
+            <option value="SAIDA">Saída</option>
+            <option value="AJUSTE">Ajuste</option>
+          </select></div>
+        <div class="field"><label for="ajusteQuantidade">Quantidade</label>
+          <input type="number" id="ajusteQuantidade" min="0.001" step="0.001" placeholder="0" required /></div>
+        <div class="field"><label for="ajusteCusto">Custo Unitário (R$)</label>
+          <input type="number" id="ajusteCusto" min="0" step="0.01" placeholder="0,00 (opcional)" /></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Registrar Ajuste</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalAjusteEstoque()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL MEU PERFIL ════════════════════════════════════════════════ -->
+  <div id="modalPerfilUsuario" class="modal-overlay" style="display:none" onclick="fecharPerfilUsuario()">
+    <div class="modal-box kp-box" onclick="event.stopPropagation()">
+
+      <!-- Cabeçalho -->
+      <div class="kp-header">
+        <button class="modal-close kp-close-btn" onclick="fecharPerfilUsuario()" type="button" title="Fechar">✕</button>
+        <div class="user-avatar kp-avatar" id="kpAvatar">?</div>
+        <div class="kp-user-nome" id="kpNome">—</div>
+        <div class="kp-user-login" id="kpLogin">—</div>
+        <span class="kp-badge" id="kpBadge">—</span>
+      </div>
+
+      <!-- Abas -->
+      <div class="kp-tabs-bar" role="tablist">
+        <button class="kp-tab kp-tab-active" id="kpTabDados" type="button" role="tab"
+                onclick="kpSwitchTab('dados')">Meus Dados</button>
+        <button class="kp-tab" id="kpTabSenha" type="button" role="tab"
+                onclick="kpSwitchTab('senha')">Segurança</button>
+      </div>
+
+      <!-- Painel: Meus Dados -->
+      <div class="kp-panel" id="kpPanelDados" role="tabpanel">
+        <div class="kp-info-grid" id="kpInfoGrid"></div>
+        <form class="kp-edit-form" id="kpEditForm" style="display:none" onsubmit="kpSalvarDados(event)">
+          <div class="field">
+            <label for="kpEditNome">Nome completo</label>
+            <input type="text" id="kpEditNome" placeholder="Seu nome completo" />
+          </div>
+          <div class="field">
+            <label for="kpEditEmail">E-mail</label>
+            <input type="email" id="kpEditEmail" placeholder="email@empresa.com" />
+          </div>
+          <div class="kp-form-actions">
+            <button type="button" class="btn btn-secondary" onclick="kpCancelarEdicao()">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="kpBtnSalvarDados">Salvar</button>
+          </div>
+        </form>
+        <div class="kp-view-actions" id="kpViewActions">
+          <button type="button" class="btn btn-secondary kp-btn-full" onclick="kpAbrirEdicao()">Editar Dados</button>
+        </div>
+      </div>
+
+      <!-- Painel: Segurança -->
+      <div class="kp-panel kp-panel-hidden" id="kpPanelSenha" role="tabpanel">
+        <form id="kpFormSenha" onsubmit="kpSalvarSenha(event)"
+              style="display:flex;flex-direction:column;gap:14px">
+          <div class="field">
+            <label for="kpSenhaAtual">Senha atual</label>
+            <input type="password" id="kpSenhaAtual" placeholder="Digite sua senha atual" required />
+          </div>
+          <div class="field">
+            <label for="kpNovaSenha">Nova senha</label>
+            <input type="password" id="kpNovaSenha" placeholder="Mínimo 8 caracteres (letras e números)"
+                   required minlength="8" oninput="kpValidarSenha()" />
+            <div class="kp-strength" id="kpStrengthBar" style="display:none">
+              <div class="kp-strength-fill" id="kpStrengthFill"></div>
+            </div>
+            <span class="kp-hint" id="kpStrengthLabel"></span>
+          </div>
+          <div class="field">
+            <label for="kpConfirmarSenha">Confirmar nova senha</label>
+            <input type="password" id="kpConfirmarSenha" placeholder="Repita a nova senha"
+                   required minlength="8" oninput="kpValidarSenha()" />
+            <span class="kp-hint" id="kpMatchLabel"></span>
+          </div>
+          <div class="kp-form-actions">
+            <button type="button" class="btn btn-secondary" onclick="kpResetarFormSenha()">Limpar</button>
+            <button type="submit" class="btn btn-primary" id="kpBtnSalvarSenha">Alterar Senha</button>
+          </div>
+        </form>
+        <div class="kp-admin-note" id="kpAdminNote" style="display:none">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          A senha do administrador deve ser alterada no arquivo <code>.env</code> do servidor.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ MODAL NOVO ORÇAMENTO ════════════════════════════════════════════════ -->
+  <div id="modalNovoOrcamento" class="modal-overlay" style="display:none" onclick="fecharModalNovoOrcamento()">
+    <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalOrcTitulo">Novo Orçamento</h3>
+        <button class="modal-close" onclick="fecharModalNovoOrcamento()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="salvarOrcamento(event)">
+        <div class="field"><label for="orcCliente">Cliente</label>
+          <select id="orcCliente" required><option value="">Selecione o cliente</option></select></div>
+        <div class="field"><label for="orcVendedor">Vendedor</label>
+          <select id="orcVendedor"><option value="">Selecione o vendedor</option></select></div>
+        <div class="field"><label for="orcValidade">Validade do Orçamento</label>
+          <input type="date" id="orcValidade" /></div>
+        <div class="field full">
+          <label>Itens do Orçamento</label>
+          <div id="itensOrcamento"></div>
+          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemOrcamento()">+ Adicionar Item</button>
+        </div>
+        <div class="field full"><label for="orcObservacoes">Observações</label>
+          <input type="text" id="orcObservacoes" placeholder="Condições comerciais, prazo de entrega..." /></div>
+        <div class="field full" id="orcTotaisArea" style="display:none">
+          <div style="display:flex;justify-content:flex-end;gap:24px;font-size:.9rem;padding:8px 0">
+            <span>Subtotal: <strong id="orcSubtotal">R$ 0,00</strong></span>
+            <span>Desconto: <strong id="orcDesconto">R$ 0,00</strong></span>
+            <span style="font-size:1rem">Total: <strong id="orcTotal" style="color:var(--primary-light)">R$ 0,00</strong></span>
+          </div>
+        </div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Salvar Orçamento</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalNovoOrcamento()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CONVERTER ORÇAMENTO ════════════════════════════════════════════ -->
+  <div id="modalConverterOrcamento" class="modal-overlay" style="display:none" onclick="fecharModalConverterOrcamento()">
+    <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Converter em Venda</h3>
+        <button class="modal-close" onclick="fecharModalConverterOrcamento()">✕</button>
+      </div>
+      <div style="padding:16px 24px 8px">
+        <p style="font-size:.88rem;color:var(--muted);margin-bottom:14px">
+          Orçamento <strong id="orcNumConv"></strong> — <span id="orcClienteConv"></span>
+        </p>
+        <div class="field"><label for="orcCondicaoPag">Condição de Pagamento</label>
+          <select id="orcCondicaoPag"><option value="">À vista</option></select></div>
+      </div>
+      <input type="hidden" id="orcIdConv" />
+      <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
+        <button class="btn btn-secondary" onclick="fecharModalConverterOrcamento()">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarConverterOrcamento()">Converter em Venda</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL NOVO PEDIDO DE COMPRA ══════════════════════════════════════════ -->
+  <div id="modalNovoPedidoCompra" class="modal-overlay" style="display:none" onclick="fecharModalNovoPedidoCompra()">
+    <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Novo Pedido de Compra</h3>
+        <button class="modal-close" onclick="fecharModalNovoPedidoCompra()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="salvarPedidoCompra(event)">
+        <div class="field"><label for="pcFornecedor">Fornecedor</label>
+          <select id="pcFornecedor" required><option value="">Selecione o fornecedor</option></select></div>
+        <div class="field"><label for="pcPrevista">Data de Entrega Prevista</label>
+          <input type="date" id="pcPrevista" /></div>
+        <div class="field full">
+          <label>Itens do Pedido</label>
+          <div id="itensPedidoCompra"></div>
+          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemPedidoCompra()">+ Adicionar Item</button>
+        </div>
+        <div class="field full"><label for="pcObservacoes">Observações</label>
+          <input type="text" id="pcObservacoes" placeholder="Instruções de entrega, embalagem..." /></div>
+        <div class="field full" id="pcTotaisArea" style="display:none">
+          <div style="display:flex;justify-content:flex-end;padding:8px 0;font-size:.9rem">
+            Total: <strong id="pcTotal" style="margin-left:8px;color:var(--primary-light)">R$ 0,00</strong>
+          </div>
+        </div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Salvar Pedido</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalNovoPedidoCompra()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL RECEBER PEDIDO DE COMPRA ═══════════════════════════════════════ -->
+  <div id="modalReceberPedido" class="modal-overlay" style="display:none" onclick="fecharModalReceberPedido()">
+    <div class="modal-box" style="max-width:560px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Registrar Recebimento</h3>
+        <button class="modal-close" onclick="fecharModalReceberPedido()">✕</button>
+      </div>
+      <div style="padding:16px 24px 0;font-size:.85rem;color:var(--muted);margin-bottom:4px">
+        Pedido <strong id="recPedidoNum"></strong> — <span id="recPedidoForn"></span>
+      </div>
+      <div id="recItensContainer" style="padding:8px 24px 16px"></div>
+      <input type="hidden" id="recPedidoId" />
+      <div class="form-actions" style="padding:0 24px 20px;justify-content:flex-end;gap:10px">
+        <button class="btn btn-secondary" onclick="fecharModalReceberPedido()">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarRecebimento()">Confirmar Recebimento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL NOVA META ════════════════════════════════════════════════════ -->
+  <div id="modalMeta" class="modal-overlay" style="display:none" onclick="fecharModalMeta()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalMetaTitulo">Nova Meta</h3>
+        <button class="modal-close" onclick="fecharModalMeta()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="salvarMeta(event)">
+        <div class="field full"><label for="metaTitulo">Título</label>
+          <input type="text" id="metaTitulo" placeholder="Ex: Meta de faturamento Q1" required /></div>
+        <div class="field"><label for="metaTipo">Tipo</label>
+          <select id="metaTipo">
+            <option value="FATURAMENTO">💰 Faturamento (R$)</option>
+            <option value="VENDAS">🧾 Número de Vendas</option>
+            <option value="CLIENTES_NOVOS">👥 Clientes Novos</option>
+            <option value="ESTOQUE">📦 Produtos em Estoque OK</option>
+          </select>
+        </div>
+        <div class="field"><label for="metaValor">Valor da Meta</label>
+          <input type="number" id="metaValor" placeholder="0,00" min="0" step="0.01" required /></div>
+        <div class="field"><label for="metaInicio">Período — Início</label>
+          <input type="date" id="metaInicio" required /></div>
+        <div class="field"><label for="metaFim">Período — Fim</label>
+          <input type="date" id="metaFim" required /></div>
+        <input type="hidden" id="metaId" />
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit" id="btnSalvarMeta">Salvar</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalMeta()">Cancelar</button>
+        </div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL GERAR TOKEN ═══════════════════════════════════════════════════ -->
+  <div id="modalToken" class="modal-overlay" style="display:none" onclick="fecharModalToken()">
+    <div class="modal-box" style="max-width:460px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Gerar Token de API</h3>
+        <button class="modal-close" onclick="fecharModalToken()">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="gerarToken(event)" id="formToken">
+        <div class="field full"><label for="tokenNome">Nome / Descrição</label>
+          <input type="text" id="tokenNome" placeholder="Ex: Integração e-commerce" required /></div>
+        <div class="field"><label for="tokenEscopo">Escopo</label>
+          <select id="tokenEscopo">
+            <option value="LEITURA">Leitura (GET apenas)</option>
+            <option value="ESCRITA">Escrita (GET + POST/PUT)</option>
+            <option value="TOTAL">Total (todos os métodos)</option>
+          </select>
+        </div>
+        <div class="field"><label for="tokenExpira">Expira em (opcional)</label>
+          <input type="date" id="tokenExpira" /></div>
+        <div class="field full"><div class="form-actions">
+          <button class="btn btn-primary" type="submit">Gerar Token</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalToken()">Cancelar</button>
+        </div></div>
+      </form>
+      <div id="tokenGeradoBox" style="display:none;padding:0 24px 20px">
+        <div style="font-size:.82rem;color:var(--muted);margin-bottom:8px">Token gerado — copie agora. <strong>Não será exibido novamente.</strong></div>
+        <div id="tokenGeradoValor" style="font-family:monospace;font-size:.78rem;word-break:break-all;padding:10px 12px;background:var(--surface-strong);border-radius:6px;border:1px solid var(--border)"></div>
+        <button class="btn btn-secondary" style="margin-top:10px;width:100%" onclick="copiarToken()">📋 Copiar Token</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RBAC + sidebar compartilhados entre todas as páginas -->
+  <script src="js/permissions.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/guard.js"></script>
+  <script src="js/sidebar.js"></script>
+  <script src="js/topbar.js"></script>
+
+  <script src="js/app.js"></script>
+  <script>
+    // Fecha qualquer modal aberto com ESC
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      document.querySelectorAll('.modal-overlay').forEach(function (m) {
+        if (m.style.display !== 'none') m.style.display = 'none';
+      });
+      if (window.editCtx) window.editCtx = null;
+      document.querySelectorAll('.topnav-drop').forEach(function (d) {
+        d.classList.remove('open');
+        d.style.top = ''; d.style.left = '';
+        var g = d.closest('.topnav-group');
+        if (g) g.classList.remove('open');
+      });
+      var um = document.getElementById('userMenu');
+      if (um) um.dataset.open = 'false';
+      var aw = document.getElementById('atalhosWrap');
+      if (aw) aw.dataset.open = 'false';
+    });
+
+    // Fecha dropdowns ao clicar fora
+    document.addEventListener('click', function (e) {
+      var userMenu    = document.getElementById('userMenu');
+      var atalhosWrap = document.getElementById('atalhosWrap');
+      if (userMenu    && !userMenu.contains(e.target))    userMenu.dataset.open    = 'false';
+      if (atalhosWrap && !atalhosWrap.contains(e.target)) atalhosWrap.dataset.open = 'false';
+      // fecha grupos do topnav
+      if (!e.target.closest('.topnav-group') && !e.target.closest('.topnav-drop')) {
+        document.querySelectorAll('.topnav-drop').forEach(function(d) {
+          d.classList.remove('open');
+          d.style.top = ''; d.style.left = '';
+          var g = d.closest('.topnav-group');
+          if (g) g.classList.remove('open');
+        });
+      }
+    });
+
+    (function () {
+      function atualizarRelogio() {
+        const agora = new Date();
+        const data = agora.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+        const hora = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('relogioData').textContent = data;
+        document.getElementById('relogioHora').textContent = hora;
+      }
+      atualizarRelogio();
+      setInterval(atualizarRelogio, 1000);
+    })();
+  </script>
+</body>
+</html>
