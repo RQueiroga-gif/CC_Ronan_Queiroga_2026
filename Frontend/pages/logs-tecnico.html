@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acesso API — RonanShop</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="icon" href="data:," />
+  <script src="../js/permissions.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/guard.js"></script>
+  <style>
+    body { padding: 24px; }
+    .page-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+    }
+    .page-header h2 { margin: 0; }
+    .filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+    .filtros select, .filtros input {
+      padding: .4rem .6rem; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--card-bg); color: var(--text); font-size: .85rem;
+    }
+    .filtros input { flex: 1; min-width: 220px; }
+    .auto-refresh-label { font-size: .8rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+    #contador { font-size: .75rem; color: var(--text-muted); }
+  </style>
+</head>
+<body onload="iniciarPagina()">
+
+  <div class="page-header">
+    <div>
+      <h2>Log de Acesso à API</h2>
+      <span style="font-size:.85rem;color:var(--text-muted)">RonanShop — todos os acessos HTTP</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <label class="auto-refresh-label">
+        <input type="checkbox" id="chkAutoRefresh" onchange="toggleAutoRefresh()" /> Auto-refresh (10s)
+      </label>
+      <span id="contador"></span>
+      <button class="btn btn-secondary" onclick="carregarLogs()">&#8635; Atualizar</button>
+      <button class="btn btn-secondary" onclick="exportarCSV()">&#8595; Exportar CSV</button>
+      <button class="btn btn-danger" id="btnLimpar" onclick="limparLogs()">Limpar</button>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <div class="filtros">
+    <select id="filtroTipo" onchange="carregarLogs()">
+      <option value="TODOS">Todos os tipos</option>
+      <option value="ACESSO">Acesso</option>
+      <option value="AUTH">Auth</option>
+      <option value="AVISO">Aviso</option>
+      <option value="ERRO">Erro</option>
+    </select>
+    <select id="filtroNivel" onchange="carregarLogs()">
+      <option value="TODOS">Todos os níveis</option>
+      <option value="INFO">INFO</option>
+      <option value="WARN">WARN</option>
+      <option value="ERROR">ERROR</option>
+    </select>
+    <input id="busca" type="text" placeholder="Filtrar por rota, usuário ou mensagem..."
+           oninput="debounceBusca()" />
+    <span id="logTotal" style="font-size:.8rem;color:var(--text-muted);white-space:nowrap"></span>
+  </div>
+
+  <!-- Tabela -->
+  <div class="card" style="overflow-x:auto;padding:0">
+    <table class="history-table" style="font-size:.8rem">
+      <thead>
+        <tr>
+          <th style="min-width:145px">Data / Hora</th>
+          <th>Tipo</th>
+          <th>Nível</th>
+          <th>Método</th>
+          <th style="min-width:180px">Rota</th>
+          <th>Status</th>
+          <th>Duração</th>
+          <th>Usuário</th>
+          <th>IP</th>
+          <th style="min-width:200px">Mensagem</th>
+        </tr>
+      </thead>
+      <tbody id="logsBody">
+        <tr><td colspan="10" class="empty">Carregando...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Paginação -->
+  <div id="paginacao" style="display:flex;gap:8px;justify-content:center;margin-top:14px;align-items:center"></div>
+
+<script>
+  const API = window.location.port === '3000' ? window.location.origin : 'http://localhost:3000';
+  const TOKEN_KEY = 'ronanshopToken';
+  const state = { offset: 0, limit: 100, total: 0 };
+  let _debounce = null;
+  let _autoTimer = null;
+
+  function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
+
+  function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  async function iniciarPagina() {
+    if (!token()) { document.body.innerHTML = '<div style="padding:40px;text-align:center;font-size:1.1rem">Sessão expirada — faça login no sistema principal.</div>'; return; }
+    await carregarLogs();
+    // Ocultar botão Limpar se não for ADMIN
+    try {
+      const r = await fetch(`${API}/auth/profile`, { headers: { Authorization: `Bearer ${token()}` } });
+      const d = await r.json();
+      if (d?.user?.perfil !== 'ADMIN') { const b = document.getElementById('btnLimpar'); if(b) b.style.display='none'; }
+    } catch {}
+  }
+
+  async function carregarLogs(offsetOverride) {
+    if (offsetOverride !== undefined) state.offset = offsetOverride;
+    const tipo   = document.getElementById('filtroTipo').value;
+    const nivel  = document.getElementById('filtroNivel').value;
+    const search = document.getElementById('busca').value.trim();
+    const params = new URLSearchParams({ limit: state.limit, offset: state.offset });
+    if (tipo  !== 'TODOS') params.set('tipo',  tipo);
+    if (nivel !== 'TODOS') params.set('nivel', nivel);
+    if (search) params.set('search', search);
+
+    try {
+      const res = await fetch(`${API}/api/logs?${params}`, { headers: { Authorization: `Bearer ${token()}` } });
+      if (res.status === 401) { document.body.innerHTML = '<div style="padding:40px;text-align:center">Sessão expirada — faça login no sistema principal.</div>'; return; }
+      const data = await res.json();
+      state.total = data.total;
+      renderizar(data.data);
+      renderizarPaginacao();
+      const el = document.getElementById('logTotal');
+      if (el) el.textContent = `${data.total} registro${data.total !== 1 ? 's' : ''}`;
+    } catch (e) {
+      document.getElementById('logsBody').innerHTML = `<tr><td colspan="10" class="empty">Erro ao carregar logs</td></tr>`;
+    }
+  }
+
+  function renderizar(logs) {
+    const tbody = document.getElementById('logsBody');
+    if (!logs || !logs.length) { tbody.innerHTML = '<tr><td colspan="10" class="empty">Nenhum log encontrado</td></tr>'; return; }
+    const tipoClasse  = { ACESSO:'success', AUTH:'info', AVISO:'warning', ERRO:'danger' };
+    const nivelClasse = { INFO:'success', WARN:'warning', ERROR:'danger' };
+    tbody.innerHTML = logs.map(l => {
+      const dt = new Date(l.data_inclusao);
+      const dh = isNaN(dt) ? escapeHtml(l.data_inclusao) :
+        dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      const sc = l.status_code >= 500 ? 'danger' : l.status_code >= 400 ? 'warning' : l.status_code >= 200 ? 'success' : '';
+      return `<tr>
+        <td style="white-space:nowrap;font-size:.75rem">${dh}</td>
+        <td><span class="status ${tipoClasse[l.tipo]||''}" style="font-size:.7rem;padding:.15rem .4rem">${escapeHtml(l.tipo)}</span></td>
+        <td><span class="status ${nivelClasse[l.nivel]||''}" style="font-size:.7rem;padding:.15rem .4rem">${escapeHtml(l.nivel)}</span></td>
+        <td style="font-weight:600;font-size:.75rem">${escapeHtml(l.metodo||'—')}</td>
+        <td style="font-family:monospace;font-size:.75rem;word-break:break-all">${escapeHtml(l.rota||'—')}</td>
+        <td><span class="status ${sc}" style="font-size:.7rem;padding:.15rem .4rem">${l.status_code??'—'}</span></td>
+        <td style="font-size:.75rem;white-space:nowrap">${l.duracao_ms!=null?l.duracao_ms+' ms':'—'}</td>
+        <td style="font-size:.75rem">${escapeHtml(l.usuario||'—')}</td>
+        <td style="font-size:.75rem;font-family:monospace">${escapeHtml(l.ip||'—')}</td>
+        <td style="font-size:.75rem;max-width:220px;word-break:break-word">${escapeHtml(l.mensagem||'—')}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderizarPaginacao() {
+    const c = document.getElementById('paginacao');
+    const { offset, limit, total } = state;
+    const pagAtual  = Math.floor(offset / limit) + 1;
+    const totalPags = Math.ceil(total / limit) || 1;
+    if (totalPags <= 1) { c.innerHTML = ''; return; }
+    const start = Math.max(1, pagAtual - 2);
+    const end   = Math.min(totalPags, pagAtual + 2);
+    const nums  = Array.from({ length: end - start + 1 }, (_, i) => {
+      const pg = start + i; const off = (pg-1)*limit;
+      const a  = pg === pagAtual ? 'background:var(--primary);color:#fff;' : '';
+      return `<button class="btn btn-secondary" style="min-width:36px;${a}" onclick="carregarLogs(${off})">${pg}</button>`;
+    }).join('');
+    c.innerHTML = `
+      <button class="btn btn-secondary" onclick="carregarLogs(${offset-limit})" ${offset<=0?'disabled':''}>&#8592;</button>
+      ${nums}
+      <button class="btn btn-secondary" onclick="carregarLogs(${offset+limit})" ${offset+limit>=total?'disabled':''}>&#8594;</button>
+      <span style="font-size:.8rem;color:var(--text-muted);margin-left:4px">de ${totalPags} pág.</span>`;
+  }
+
+  function debounceBusca() {
+    clearTimeout(_debounce);
+    _debounce = setTimeout(() => { state.offset = 0; carregarLogs(); }, 350);
+  }
+
+  function toggleAutoRefresh() {
+    const on = document.getElementById('chkAutoRefresh').checked;
+    clearInterval(_autoTimer);
+    const el = document.getElementById('contador');
+    if (on) {
+      let t = 10;
+      el.textContent = `próximo em ${t}s`;
+      _autoTimer = setInterval(() => {
+        t--;
+        if (t <= 0) { t = 10; carregarLogs(); }
+        el.textContent = `próximo em ${t}s`;
+      }, 1000);
+    } else { el.textContent = ''; }
+  }
+
+  function exportarCSV() {
+    const a = document.createElement('a');
+    a.href = `${API}/api/logs/export.csv`;
+    a.setAttribute('download', 'logs.csv');
+    fetch(a.href, { headers: { Authorization: `Bearer ${token()}` } })
+      .then(r => r.blob()).then(blob => {
+        a.href = URL.createObjectURL(blob);
+        a.click();
+      });
+  }
+
+  async function limparLogs() {
+    if (!confirm('Apagar TODOS os logs permanentemente? Esta ação não pode ser desfeita.')) return;
+    await fetch(`${API}/api/logs`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
+    state.offset = 0;
+    carregarLogs();
+  }
+</script>
+</body>
+</html>

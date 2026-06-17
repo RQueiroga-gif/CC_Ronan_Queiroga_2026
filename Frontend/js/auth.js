@@ -1,0 +1,93 @@
+'use strict';
+/*
+ * auth.js — Leitura do usuário logado e helpers de autenticação.
+ * Reutiliza as chaves de localStorage existentes em app.js.
+ * Carregue APÓS permissions.js.
+ */
+
+const _KANEKO_TOKEN_KEY = 'ronanshopToken';
+const _KANEKO_AUTH_KEY  = 'ronanshopAuth';
+
+const KANEKO_API = (() => {
+  const { protocol, hostname, port } = window.location;
+  if (port === '3000') return `${protocol}//${hostname}:3000`;
+  if (hostname === 'localhost' || hostname === '127.0.0.1') return `http://localhost:3000`;
+  return `${protocol}//${hostname}:3000`;
+})();
+
+/* Decodifica o payload do JWT (sem verificar assinatura — só client-side) */
+function kanekoDecodeJwt(token) {
+  try {
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b64));
+  } catch { return null; }
+}
+
+function kanekoGetToken() {
+  return localStorage.getItem(_KANEKO_TOKEN_KEY) ?? null;
+}
+
+function kanekoGetUsuario() {
+  try {
+    return JSON.parse(localStorage.getItem(_KANEKO_AUTH_KEY) ?? 'null');
+  } catch { return null; }
+}
+
+function kanekoGetPerfil() {
+  const token   = kanekoGetToken();
+  const payload = token ? kanekoDecodeJwt(token) : null;
+  if (payload?.perfil) return payload.perfil.toUpperCase();
+  return kanekoGetUsuario()?.perfil?.toUpperCase() ?? null;
+}
+
+function kanekoGetNome() {
+  const u = kanekoGetUsuario();
+  return u?.nome || u?.login || 'Usuário';
+}
+
+function kanekoGetIniciais() {
+  const nome   = kanekoGetNome().trim();
+  const partes = nome.split(/\s+/).filter(Boolean);
+  if (partes.length >= 2) return (partes[0][0] + partes.at(-1)[0]).toUpperCase();
+  return nome.slice(0, 2).toUpperCase();
+}
+
+function kanekoIsLogado() {
+  const token = kanekoGetToken();
+  if (!token) return false;
+  const p = kanekoDecodeJwt(token);
+  if (!p) return false;
+  if (p.exp) return Date.now() < p.exp * 1000;
+  return true;
+}
+
+function kanekoLogout() {
+  localStorage.removeItem(_KANEKO_TOKEN_KEY);
+  localStorage.removeItem(_KANEKO_AUTH_KEY);
+  window.location.href = kanekoResolveRoot('Sistema_RQShop.html');
+}
+
+function kanekoAuthHeaders() {
+  const token = kanekoGetToken();
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+/*
+ * Faz fetch autenticado na API.
+ * Redireciona para login em 401; lança erro em outras falhas.
+ */
+async function kanekoFetch(path, opts = {}) {
+  const res = await fetch(`${KANEKO_API}${path}`, {
+    ...opts,
+    headers: { ...kanekoAuthHeaders(), ...(opts.headers ?? {}) },
+  });
+  if (res.status === 401) { kanekoLogout(); return null; }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Erro HTTP ${res.status}`);
+  }
+  return res.json();
+}

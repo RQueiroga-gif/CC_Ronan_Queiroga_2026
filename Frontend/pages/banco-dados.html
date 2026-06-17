@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Banco de Dados — RonanShop</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="icon" href="data:," />
+  <script src="../js/permissions.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/guard.js"></script>
+  <style>
+    body { padding: 24px; }
+    .page-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    .page-header h2 { margin: 0; }
+    .tabelas-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+    .tabelas-nav button { padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .82rem; cursor: pointer; transition: background .15s; }
+    .tabelas-nav button:hover { background: var(--surface-strong); }
+    .tabelas-nav button.ativa { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .filtro-bar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+    .filtro-bar input { flex: 1; min-width: 200px; padding: .4rem .7rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .85rem; }
+    #contagem { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    table { font-size: .78rem; }
+    th { white-space: nowrap; }
+    td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td:hover { white-space: normal; word-break: break-word; }
+    td.acoes-col { white-space: nowrap; width: 1px; }
+    .pag { display: flex; gap: 6px; justify-content: center; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+    .grupo-label { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: .2rem .5rem; }
+
+    /* Modal de edição */
+    .db-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .db-modal-box { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); width: 100%; max-width: 760px; max-height: 90vh; display: flex; flex-direction: column; }
+    .db-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .db-modal-header h3 { margin: 0; font-size: 1rem; }
+    .db-modal-close { background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 4px; }
+    .db-modal-close:hover { background: var(--surface-strong); }
+    .db-modal-body { overflow-y: auto; padding: 20px; flex: 1; }
+    .db-modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; flex-shrink: 0; }
+    .db-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .db-field { display: flex; flex-direction: column; gap: 4px; }
+    .db-field label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .db-field input, .db-field textarea, .db-field select { padding: .35rem .6rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-strong); color: var(--text); font-size: .83rem; font-family: inherit; }
+    .db-field input:disabled, .db-field textarea:disabled { opacity: .5; cursor: not-allowed; background: var(--surface); }
+    .db-field.full { grid-column: 1 / -1; }
+    .toast-bd { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a0808; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: .88rem; z-index: 99999; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    .toast-bd.show { opacity: 1; }
+    .badge-edit { background: rgba(196,26,26,.08); color: var(--primary-dark); border: 1px solid rgba(196,26,26,.2); border-radius: 4px; padding: .18rem .5rem; font-size: .7rem; cursor: pointer; font-weight: 600; }
+    .badge-edit:hover { background: rgba(196,26,26,.15); }
+    .badge-del { background: rgba(200,30,30,.08); color: #b01010; border: 1px solid rgba(200,30,30,.22); border-radius: 4px; padding: .18rem .5rem; font-size: .7rem; cursor: pointer; font-weight: 600; margin-left: 4px; }
+    .badge-del:hover { background: rgba(200,30,30,.18); }
+  </style>
+</head>
+<body onload="iniciarPagina()">
+
+  <!-- Toast -->
+  <div class="toast-bd" id="toastBd"></div>
+
+  <!-- Modal de edição -->
+  <div class="db-modal-overlay" id="dbModal" style="display:none" onclick="fecharModal()">
+    <div class="db-modal-box" onclick="event.stopPropagation()">
+      <div class="db-modal-header">
+        <h3 id="dbModalTitulo">Editar registro</h3>
+        <button class="db-modal-close" onclick="fecharModal()">✕</button>
+      </div>
+      <div class="db-modal-body">
+        <div class="db-fields" id="dbModalCampos"></div>
+      </div>
+      <div class="db-modal-footer">
+        <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
+        <button class="btn btn-primary" id="dbModalSalvar" onclick="salvarEdicao()">Salvar alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div>
+      <h2>Banco de Dados</h2>
+      <span style="font-size:.85rem;color:var(--muted)">RonanShop — visualizador e editor de tabelas</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-secondary" onclick="recarregar()">&#8635; Recarregar</button>
+      <button class="btn btn-secondary" onclick="exportarCSV()">&#8595; Exportar CSV</button>
+    </div>
+  </div>
+
+  <!-- Navegação de tabelas -->
+  <div class="tabelas-nav" id="tabelasNav"></div>
+
+  <!-- Filtro + contagem -->
+  <div class="filtro-bar">
+    <input type="text" id="filtro" placeholder="🔍 Filtrar registros..." oninput="filtrarLocal()" />
+    <span id="contagem"></span>
+  </div>
+
+  <!-- Tabela de dados -->
+  <div class="card" style="overflow:hidden;padding:0">
+    <div class="table-wrap">
+      <table class="history-table" id="tabelaDados" style="font-size:.78rem">
+        <thead id="tHead"></thead>
+        <tbody id="tBody"><tr><td class="empty">Selecione uma tabela acima</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Paginação -->
+  <div class="pag" id="paginacao"></div>
+
+<script>
+  const API = window.location.port === '3000' ? window.location.origin : 'http://localhost:3000';
+  const TOKEN_KEY = 'ronanshopToken';
+
+  // Configuração de cada tabela: campo de ID, endpoint REST, campos somente-leitura, deletável
+  // compostoId: função que recebe a row e retorna o sufixo de URL para chaves compostas
+  const CONFIG = {
+    clientes:              { id: 'id_cliente',            endpoint: '/api/clientes',             deletavel: true,  readonly: ['id_cliente','data_inclusao','data_alteracao'] },
+    fornecedores:          { id: 'id_fornecedor',         endpoint: '/api/fornecedores',         deletavel: true,  readonly: ['id_fornecedor','data_inclusao','data_alteracao'] },
+    funcionarios:          { id: 'id_funcionario',        endpoint: '/api/funcionarios',         deletavel: true,  readonly: ['id_funcionario','data_inclusao','data_alteracao','nome_cargo'] },
+    produtos:              { id: 'id_produto',            endpoint: '/api/produtos',             deletavel: true,  readonly: ['id_produto','data_inclusao','data_alteracao'] },
+    cargos:                { id: 'id_cargo',              endpoint: '/api/cargos',               deletavel: true,  readonly: ['id_cargo'] },
+    grupos:                { id: 'id_grupo',              endpoint: '/api/grupos',               deletavel: true,  readonly: ['id_grupo','data_inclusao','data_alteracao'] },
+    marcas:                { id: 'id_marca',              endpoint: '/api/marcas',               deletavel: true,  readonly: ['id_marca','data_inclusao','data_alteracao'] },
+    transportadores:       { id: 'id_transportador',      endpoint: '/api/transportadores',      deletavel: true,  readonly: ['id_transportador','data_inclusao','data_alteracao'] },
+    'formas-pagamento':    { id: 'id_forma_pagamento',    endpoint: '/api/formas-pagamento',     deletavel: true,  readonly: ['id_forma_pagamento','data_inclusao','data_alteracao'] },
+    'condicoes-pagamento': { id: 'id_condicao_pagamento', endpoint: '/api/condicoes-pagamento',  deletavel: true,  readonly: ['id_condicao_pagamento','data_inclusao','data_alteracao'] },
+    vendas:                { id: 'id_venda',              endpoint: '/api/vendas',               deletavel: false, readonly: ['id_venda','data_venda','data_inclusao','data_alteracao','cliente','valor_bruto','valor_total'] },
+    'contas-pagar':        { compostoId: r => `${r.id_nfe}/${r.numero_parcela}`,  endpoint: '/api/contas-pagar',   deletavel: true,  readonly: ['id_nfe','numero_parcela','numero_nfe','serie','fornecedor','forma_pagamento','data_inclusao'] },
+    'contas-receber':      { compostoId: r => `${r.id_venda}/${r.numero_parcela}`, endpoint: '/api/contas-receber', deletavel: true, readonly: ['id_venda','numero_parcela','cliente','forma_pagamento','data_inclusao'] },
+  };
+
+  const TABELAS = [
+    { grupo: 'Cadastros' },
+    { key: 'clientes',      label: '👥 Clientes',         url: '/api/clientes',      paginado: true  },
+    { key: 'fornecedores',  label: '🏭 Fornecedores',     url: '/api/fornecedores',  paginado: true  },
+    { key: 'funcionarios',  label: '👷 Funcionários',      url: '/api/funcionarios',  paginado: true  },
+    { key: 'produtos',      label: '🏷️ Produtos',          url: '/api/produtos',      paginado: true  },
+    { grupo: 'Operações' },
+    { key: 'vendas',        label: '🧾 Vendas',            url: '/api/vendas',        paginado: true  },
+    { key: 'estoque',       label: '📦 Estoque',           url: '/api/estoque',       paginado: false },
+    { grupo: 'Financeiro' },
+    { key: 'contas-pagar',  label: '💳 Contas a Pagar',   url: '/api/contas-pagar',  paginado: false },
+    { key: 'contas-receber',label: '💰 Contas a Receber', url: '/api/contas-receber',paginado: false },
+    { grupo: 'Catálogos' },
+    { key: 'cargos',        label: 'Cargos',               url: '/api/cargos',        paginado: false },
+    { key: 'grupos',        label: 'Grupos',               url: '/api/grupos',        paginado: false },
+    { key: 'marcas',        label: 'Marcas',               url: '/api/marcas',        paginado: false },
+    { key: 'cidades',       label: 'Cidades',              url: '/api/cidades',       paginado: false },
+    { key: 'estados',       label: 'Estados',              url: '/api/estados',       paginado: false },
+    { key: 'formas-pagamento',     label: 'Formas Pagto.',       url: '/api/formas-pagamento',     paginado: false },
+    { key: 'condicoes-pagamento',  label: 'Condições Pagto.',    url: '/api/condicoes-pagamento',  paginado: false },
+    { key: 'transportadores',      label: 'Transportadores',     url: '/api/transportadores',      paginado: false },
+  ];
+
+  let estado = { tabelaAtual: null, page: 1, limit: 50, total: 0, todosOsDados: [] };
+  let edicaoCtx = null; // { cfg, rowId, campos }
+
+  function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
+
+  function escHtml(s) {
+    if (s == null) return '<span style="color:var(--muted);font-style:italic">null</span>';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function escAttr(s) { return String(s ?? '').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+  function toast(msg, tipo) {
+    const el = document.getElementById('toastBd');
+    el.textContent = msg;
+    el.style.background = tipo === 'erro' ? '#7f0000' : '#1a0808';
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 3000);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(API + url, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
+    });
+    if (res.status === 401) { mostrarExpirado(); throw new Error('Sessão expirada'); }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || json.message || `HTTP ${res.status}`);
+    return json;
+  }
+
+  async function iniciarPagina() {
+    if (!token()) { mostrarExpirado(); return; }
+    renderizarNav();
+    selecionarTabela(TABELAS.find(t => t.key === 'clientes'));
+  }
+
+  function renderizarNav() {
+    document.getElementById('tabelasNav').innerHTML = TABELAS.map(t => {
+      if (t.grupo) return `<span class="grupo-label">${t.grupo}</span>`;
+      return `<button id="btn-${t.key}" onclick='selecionarTabela(${JSON.stringify(t)})'>${t.label}</button>`;
+    }).join('');
+  }
+
+  async function selecionarTabela(t) {
+    estado.tabelaAtual = t;
+    estado.page = 1;
+    estado.todosOsDados = [];
+    document.getElementById('filtro').value = '';
+    document.querySelectorAll('.tabelas-nav button').forEach(b => b.classList.remove('ativa'));
+    const btn = document.getElementById('btn-' + t.key);
+    if (btn) btn.classList.add('ativa');
+    await carregarDados();
+  }
+
+  async function carregarDados() {
+    const t = estado.tabelaAtual;
+    if (!t) return;
+    document.getElementById('tBody').innerHTML = '<tr><td colspan="99" class="empty">Carregando...</td></tr>';
+    document.getElementById('tHead').innerHTML = '';
+    document.getElementById('paginacao').innerHTML = '';
+
+    try {
+      let dados, total;
+      if (t.paginado) {
+        const json = await api(`${t.url}?page=${estado.page}&limit=${estado.limit}`);
+        dados = json.data || json;
+        total = json.total ?? dados.length;
+      } else {
+        dados = await api(t.url);
+        if (!Array.isArray(dados)) dados = dados.data || [];
+        total = dados.length;
+      }
+      estado.todosOsDados = dados;
+      estado.total = total;
+      renderizarTabela(dados);
+      renderizarPaginacao();
+      document.getElementById('contagem').textContent = `${total} registro${total !== 1 ? 's' : ''}`;
+    } catch (e) {
+      if (e.message !== 'Sessão expirada')
+        document.getElementById('tBody').innerHTML = `<tr><td colspan="99" class="empty" style="color:var(--primary)">Erro: ${escHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  function renderizarTabela(dados) {
+    const thead = document.getElementById('tHead');
+    const tbody = document.getElementById('tBody');
+    if (!dados || !dados.length) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td class="empty">Nenhum registro encontrado</td></tr>';
+      return;
+    }
+    const t   = estado.tabelaAtual;
+    const cfg = CONFIG[t?.key];
+    const colunas = Object.keys(dados[0]);
+    const temAcoes = cfg != null;
+
+    thead.innerHTML = `<tr>
+      ${colunas.map(c => `<th>${escHtml(c)}</th>`).join('')}
+      ${temAcoes ? '<th>Ações</th>' : ''}
+    </tr>`;
+
+    tbody.innerHTML = dados.map(row => {
+      const rowId = row[cfg?.id];
+      const cells = colunas.map(c =>
+        `<td title="${escAttr(row[c])}">${escHtml(row[c])}</td>`
+      ).join('');
+      let acoes = '';
+      if (temAcoes) {
+        const btnEdit = `<button class="badge-edit" onclick='abrirEdicao(${JSON.stringify(row)})'>✏️ Editar</button>`;
+        const btnDel  = cfg.deletavel
+          ? `<button class="badge-del" onclick='excluirRegistro(${JSON.stringify(row)})'>🗑 Apagar</button>`
+          : '';
+        acoes = `<td class="acoes-col">${btnEdit}${btnDel}</td>`;
+      }
+      return `<tr>${cells}${acoes}</tr>`;
+    }).join('');
+  }
+
+  // ── EDIÇÃO ────────────────────────────────────────────────────────────────────
+
+  function getRowSuffix(cfg, row) {
+    if (cfg.compostoId) return cfg.compostoId(row);
+    return row[cfg.id];
+  }
+
+  function abrirEdicao(row) {
+    const t   = estado.tabelaAtual;
+    const cfg = CONFIG[t.key];
+    if (!cfg) return;
+
+    edicaoCtx = { cfg, rowSuffix: getRowSuffix(cfg, row), key: t.key, row };
+
+    const campos = document.getElementById('dbModalCampos');
+    campos.innerHTML = Object.keys(row).map(col => {
+      const ro    = cfg.readonly.includes(col);
+      const val   = row[col] == null ? '' : String(row[col]);
+      const isLong = val.length > 80;
+      const full  = isLong ? ' full' : '';
+      if (isLong) {
+        return `<div class="db-field${full}">
+          <label>${escHtml(col)}${ro ? ' 🔒' : ''}</label>
+          <textarea rows="3" id="dbedit_${col}" ${ro ? 'disabled' : ''}>${escHtml(val)}</textarea>
+        </div>`;
+      }
+      return `<div class="db-field">
+        <label>${escHtml(col)}${ro ? ' 🔒' : ''}</label>
+        <input type="text" id="dbedit_${col}" value="${escAttr(val)}" ${ro ? 'disabled' : ''} />
+      </div>`;
+    }).join('');
+
+    const idLabel = cfg.compostoId ? cfg.compostoId(row) : `#${row[cfg.id]}`;
+    document.getElementById('dbModalTitulo').textContent =
+      `Editar — ${t.label.replace(/^[\S]+\s/, '')} ${idLabel}`;
+    document.getElementById('dbModal').style.display = 'flex';
+  }
+
+  function fecharModal() {
+    document.getElementById('dbModal').style.display = 'none';
+    edicaoCtx = null;
+  }
+
+  async function salvarEdicao() {
+    if (!edicaoCtx) return;
+    const { cfg, rowSuffix, row } = edicaoCtx;
+
+    const dados = {};
+    for (const col of Object.keys(row)) {
+      if (cfg.readonly.includes(col)) continue;
+      const el = document.getElementById('dbedit_' + col);
+      if (!el) continue;
+      const v = el.value.trim();
+      dados[col] = v === '' ? null : v;
+    }
+
+    const btn = document.getElementById('dbModalSalvar');
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
+    try {
+      await api(`${cfg.endpoint}/${rowSuffix}`, { method: 'PUT', body: JSON.stringify(dados) });
+      toast('Registro atualizado com sucesso!');
+      fecharModal();
+      await carregarDados();
+    } catch (e) {
+      toast(e.message || 'Erro ao salvar', 'erro');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Salvar alterações';
+    }
+  }
+
+  // ── EXCLUSÃO ──────────────────────────────────────────────────────────────────
+
+  async function excluirRegistro(rowJson) {
+    const t   = estado.tabelaAtual;
+    const cfg = CONFIG[t.key];
+    if (!cfg) return;
+    const row    = typeof rowJson === 'string' ? JSON.parse(rowJson) : rowJson;
+    const sufixo = getRowSuffix(cfg, row);
+    if (!confirm(`Excluir este registro de "${t?.label?.replace(/^[\S]+\s/, '') || t.key}" permanentemente?\n\nEsta ação não pode ser desfeita.`)) return;
+    try {
+      await api(`${cfg.endpoint}/${sufixo}`, { method: 'DELETE' });
+      toast('Registro excluído.');
+      await carregarDados();
+    } catch (e) {
+      toast(e.message || 'Erro ao excluir', 'erro');
+    }
+  }
+
+  // ── FILTRO / PAGINAÇÃO / CSV ──────────────────────────────────────────────────
+
+  function filtrarLocal() {
+    const busca = document.getElementById('filtro').value.toLowerCase().trim();
+    if (!busca) {
+      renderizarTabela(estado.todosOsDados);
+      document.getElementById('contagem').textContent = `${estado.total} registro${estado.total !== 1 ? 's' : ''}`;
+      return;
+    }
+    const filtrado = estado.todosOsDados.filter(row =>
+      Object.values(row).some(v => String(v ?? '').toLowerCase().includes(busca))
+    );
+    renderizarTabela(filtrado);
+    document.getElementById('contagem').textContent = `${filtrado.length} de ${estado.total} registro${estado.total !== 1 ? 's' : ''}`;
+  }
+
+  function renderizarPaginacao() {
+    const t = estado.tabelaAtual;
+    if (!t?.paginado) { document.getElementById('paginacao').innerHTML = ''; return; }
+    const { page, limit, total } = estado;
+    const totalPags = Math.ceil(total / limit) || 1;
+    if (totalPags <= 1) { document.getElementById('paginacao').innerHTML = ''; return; }
+    const start = Math.max(1, page - 2), end = Math.min(totalPags, page + 2);
+    const nums = Array.from({ length: end - start + 1 }, (_, i) => {
+      const pg = start + i;
+      const a  = pg === page ? 'background:var(--primary);color:#fff;' : '';
+      return `<button class="btn btn-secondary" style="min-width:36px;${a}" onclick="irParaPagina(${pg})">${pg}</button>`;
+    }).join('');
+    document.getElementById('paginacao').innerHTML = `
+      <button class="btn btn-secondary" onclick="irParaPagina(${page-1})" ${page<=1?'disabled':''}>&#8592;</button>
+      ${nums}
+      <button class="btn btn-secondary" onclick="irParaPagina(${page+1})" ${page>=totalPags?'disabled':''}>&#8594;</button>
+      <span style="font-size:.8rem;color:var(--muted);margin-left:4px">de ${totalPags} pág.</span>`;
+  }
+
+  async function irParaPagina(pg) {
+    if (pg < 1) return;
+    estado.page = pg;
+    await carregarDados();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function recarregar() {
+    if (estado.tabelaAtual) await carregarDados();
+  }
+
+  function exportarCSV() {
+    const dados = estado.todosOsDados;
+    if (!dados?.length) return;
+    const cols  = Object.keys(dados[0]);
+    const linhas = [cols.join(','), ...dados.map(row =>
+      cols.map(c => {
+        const v = row[c] == null ? '' : String(row[c]);
+        return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v.replace(/"/g,'""')}"` : v;
+      }).join(',')
+    )];
+    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${estado.tabelaAtual?.key || 'tabela'}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+  }
+
+  function mostrarExpirado() {
+    document.body.innerHTML = '<div style="padding:40px;text-align:center;font-size:1.1rem">Sessão expirada — faça login no sistema principal.</div>';
+  }
+</script>
+</body>
+</html>

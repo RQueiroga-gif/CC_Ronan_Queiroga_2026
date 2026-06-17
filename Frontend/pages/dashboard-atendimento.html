@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Atendimento — RQShop</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <style>
+    .ka-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 24px; }
+    .ka-row  { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; }
+    @media (max-width: 1100px) { .ka-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 700px)  { .ka-grid { grid-template-columns: 1fr; } .ka-row { grid-template-columns: 1fr; } }
+
+    .ka-card {
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:20px 22px;
+      display:flex;flex-direction:column;gap:4px;
+      position:relative;overflow:hidden;
+    }
+    .ka-card::after {
+      content:'';position:absolute;inset:0;pointer-events:none;
+      background:url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 40L40 0' stroke='%23ffffff' stroke-opacity='.025' stroke-width='1'/%3E%3C/svg%3E");
+    }
+    .ka-card-label { font-size:.74rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em; }
+    .ka-card-val   { font-size:1.6rem;font-weight:700;color:var(--text);line-height:1.15;margin-top:4px; }
+    .ka-card-sub   { font-size:.78rem;color:var(--muted);margin-top:2px; }
+    .ka-blue  { border-left:3px solid var(--info);    } .ka-blue  .ka-card-val { color:var(--info);    }
+    .ka-green { border-left:3px solid var(--success); } .ka-green .ka-card-val { color:var(--success); }
+    .ka-warn  { border-left:3px solid var(--warning); } .ka-warn  .ka-card-val { color:var(--warning); }
+    .ka-red   { border-left:3px solid var(--danger);  } .ka-red   .ka-card-val { color:var(--danger);  }
+
+    .ka-section {
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:18px 20px;
+    }
+    .ka-section-title { font-size:.82rem;font-weight:700;color:var(--muted);
+      text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px; }
+    .ka-table { width:100%;border-collapse:collapse;font-size:.83rem; }
+    .ka-table th { padding:9px 12px;text-align:left;font-size:.72rem;font-weight:600;
+      color:var(--dim);text-transform:uppercase;letter-spacing:.05em;
+      border-bottom:1px solid var(--border);background:var(--surface-strong); }
+    .ka-table td { padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text); }
+    .ka-table tr:last-child td { border-bottom:none; }
+    .ka-table tr:hover td { background:rgba(255,255,255,.025); }
+
+    .ka-badge { display:inline-block;font-size:.7rem;font-weight:600;
+      padding:2px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:.04em; }
+    .ka-badge-green  { background:rgba(34,197,94,.14);  color:#22c55e; }
+    .ka-badge-blue   { background:rgba(59,130,246,.14); color:#3b82f6; }
+    .ka-badge-yellow { background:rgba(234,179,8,.14);  color:#eab308; }
+    .ka-badge-red    { background:rgba(239,68,68,.14);  color:#ef4444; }
+    .ka-badge-gray   { background:rgba(148,163,184,.1); color:#94a3b8; }
+
+    .ka-client-item { display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border); }
+    .ka-client-item:last-child { border-bottom:none; }
+    .ka-client-avatar { width:34px;height:34px;border-radius:50%;flex-shrink:0;
+      background:var(--surface-high);display:grid;place-items:center;
+      font-size:.7rem;font-weight:700;color:var(--muted); }
+    .ka-client-name { font-size:.84rem;font-weight:600;color:var(--text); }
+    .ka-client-cpf  { font-size:.75rem;color:var(--muted); }
+
+    .ka-empty { padding:28px;text-align:center;color:var(--dim);font-size:.85rem; }
+    .ka-skeleton {
+      background:linear-gradient(90deg,var(--surface-strong) 25%,var(--surface-high) 50%,var(--surface-strong) 75%);
+      background-size:200% 100%;animation:kaSkel 1.4s ease infinite;
+      border-radius:6px;height:22px;width:80%;
+    }
+    @keyframes kaSkel { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .ka-demo-banner {
+      background:rgba(234,179,8,.1);border:1px solid rgba(234,179,8,.25);
+      border-radius:8px;padding:8px 14px;font-size:.78rem;color:var(--warning);
+      margin-bottom:16px;display:none;align-items:center;gap:8px;
+    }
+  </style>
+</head>
+<body>
+  <script src="../js/permissions.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/guard.js"></script>
+  <script src="../js/sidebar.js"></script>
+  <script src="../js/topbar.js"></script>
+
+  <div class="app">
+    <main class="main">
+
+      <div id="demoBanner" class="ka-demo-banner">⚠ Dados de demonstração — API não disponível</div>
+
+      <!-- KPI Cards -->
+      <div class="ka-grid">
+        <div class="ka-card ka-blue">
+          <span class="ka-card-label">Total de Clientes</span>
+          <div class="ka-card-val" id="kClientes"><div class="ka-skeleton"></div></div>
+          <div class="ka-card-sub">cadastrados</div>
+        </div>
+        <div class="ka-card ka-green">
+          <span class="ka-card-label">Vendas Realizadas</span>
+          <div class="ka-card-val" id="kVendas"><div class="ka-skeleton"></div></div>
+          <div class="ka-card-sub">total geral</div>
+        </div>
+        <div class="ka-card ka-warn">
+          <span class="ka-card-label">Faturamento</span>
+          <div class="ka-card-val" id="kFaturamento"><div class="ka-skeleton"></div></div>
+          <div class="ka-card-sub">acumulado em vendas</div>
+        </div>
+        <div class="ka-card ka-red">
+          <span class="ka-card-label">Ticket Médio</span>
+          <div class="ka-card-val" id="kTicket"><div class="ka-skeleton"></div></div>
+          <div class="ka-card-sub">por venda</div>
+        </div>
+      </div>
+
+      <!-- Tabelas -->
+      <div class="ka-row">
+        <div class="ka-section">
+          <div class="ka-section-title">Últimas Vendas</div>
+          <table class="ka-table">
+            <thead><tr><th>#</th><th>Cliente</th><th>Data</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody id="kTbVendas"><tr><td colspan="5" class="ka-empty">Carregando…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="ka-section">
+          <div class="ka-section-title">Clientes Recentes</div>
+          <div id="kListaClientes"><div class="ka-empty">Carregando…</div></div>
+        </div>
+      </div>
+
+    </main>
+  </div><!-- /.app -->
+
+  <script>
+    const R   = v => Number(v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+    const DT  = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
+    const FMT = v => Number(v ?? 0).toLocaleString('pt-BR');
+
+    function vendaBadge(s) {
+      const m = { 'CONCLUIDA':'ka-badge-green','CONCLUÍDO':'ka-badge-green',
+        'CANCELADA':'ka-badge-red','CANCELADO':'ka-badge-red',
+        'PENDENTE':'ka-badge-yellow','EM_ANDAMENTO':'ka-badge-blue' };
+      return `<span class="ka-badge ${m[String(s ?? '').toUpperCase()] ?? 'ka-badge-gray'}">${s ?? '—'}</span>`;
+    }
+
+    function iniciais(nome) {
+      if (!nome) return '?';
+      const p = nome.trim().split(/\s+/);
+      return p.length >= 2 ? (p[0][0] + p.at(-1)[0]).toUpperCase() : nome.slice(0,2).toUpperCase();
+    }
+
+    const MOCK = {
+      resumo: { total_clientes:234, total_vendas:1087, faturamento_total:284730.50 },
+      vendas: [
+        { id_venda:1100, nome_cliente:'Ana Pereira',    data_venda:'2026-06-15', total_venda:1290, status:'CONCLUIDA' },
+        { id_venda:1099, nome_cliente:'Carlos Mendes',  data_venda:'2026-06-14', total_venda:348,  status:'CONCLUIDA' },
+        { id_venda:1098, nome_cliente:'Fernanda Lima',  data_venda:'2026-06-14', total_venda:5400, status:'PENDENTE'  },
+        { id_venda:1097, nome_cliente:'Rodrigo Alves',  data_venda:'2026-06-13', total_venda:219,  status:'CONCLUIDA' },
+        { id_venda:1096, nome_cliente:'Mariana Santos', data_venda:'2026-06-12', total_venda:899,  status:'CANCELADA' },
+        { id_venda:1095, nome_cliente:'João da Silva',  data_venda:'2026-06-11', total_venda:127,  status:'CONCLUIDA' },
+      ],
+      clientes: [
+        { nome_cliente:'Ana Pereira',    cpf_cnpj:'012.345.678-90', status:'ATIVO'   },
+        { nome_cliente:'Carlos Mendes',  cpf_cnpj:'987.654.321-00', status:'ATIVO'   },
+        { nome_cliente:'Fernanda Lima',  cpf_cnpj:'123.456.789-01', status:'ATIVO'   },
+        { nome_cliente:'Rodrigo Alves',  cpf_cnpj:'234.567.890-12', status:'INATIVO' },
+        { nome_cliente:'Mariana Santos', cpf_cnpj:'345.678.901-23', status:'ATIVO'   },
+      ],
+    };
+
+    function renderResumo(r) {
+      const fat    = Number(r.faturamento_total ?? 0);
+      const vendas = Number(r.total_vendas ?? 0);
+      document.getElementById('kClientes').textContent    = FMT(r.total_clientes);
+      document.getElementById('kVendas').textContent      = FMT(vendas);
+      document.getElementById('kFaturamento').textContent = R(fat);
+      document.getElementById('kTicket').textContent      = R(vendas > 0 ? fat / vendas : 0);
+    }
+
+    function renderVendas(rows) {
+      const tb = document.getElementById('kTbVendas');
+      if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="ka-empty">Nenhuma venda encontrada.</td></tr>'; return; }
+      tb.innerHTML = rows.map(r => `<tr>
+        <td style="color:var(--muted);font-size:.8rem">#${r.id_venda ?? '—'}</td>
+        <td style="font-weight:500">${r.nome_cliente ?? r.cliente ?? '—'}</td>
+        <td>${DT(r.data_venda ?? r.created_at)}</td>
+        <td style="font-weight:600">${R(r.total_venda ?? r.valor_total)}</td>
+        <td>${vendaBadge(r.status)}</td></tr>`).join('');
+    }
+
+    function renderClientes(rows) {
+      const el = document.getElementById('kListaClientes');
+      if (!rows?.length) { el.innerHTML = '<div class="ka-empty">Nenhum cliente encontrado.</div>'; return; }
+      el.innerHTML = rows.map(c => {
+        const ini = iniciais(c.nome_cliente ?? c.nome);
+        return `<div class="ka-client-item">
+          <div class="ka-client-avatar">${ini}</div>
+          <div>
+            <div class="ka-client-name">${c.nome_cliente ?? c.nome ?? '—'}</div>
+            <div class="ka-client-cpf">${c.cpf_cnpj ?? '—'} · <span style="color:${c.status==='ATIVO'?'var(--success)':'var(--danger)'}">${c.status ?? '—'}</span></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    async function init() {
+      try {
+        const [resumo, vendas, clientes] = await Promise.all([
+          kanekoFetch('/api/dashboard/resumo'),
+          kanekoFetch('/api/vendas?limit=8&pagina=1'),
+          kanekoFetch('/api/clientes?limit=8&pagina=1'),
+        ]);
+        if (!resumo) return;
+        renderResumo(resumo);
+        renderVendas(vendas?.data ?? vendas ?? []);
+        renderClientes(clientes?.data ?? clientes ?? []);
+      } catch {
+        document.getElementById('demoBanner').style.display = 'flex';
+        renderResumo(MOCK.resumo);
+        renderVendas(MOCK.vendas);
+        renderClientes(MOCK.clientes);
+      }
+    }
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acesso Negado — RQShop</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; align-items: center; justify-content: center; background: var(--bg); }
+    .an-wrap {
+      text-align: center; padding: 48px 32px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; max-width: 420px; width: 90%;
+      box-shadow: 0 8px 40px rgba(0,0,0,.4);
+    }
+    .an-icon {
+      width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 20px;
+      background: rgba(239,68,68,.12); display: grid; place-items: center;
+      border: 2px solid rgba(239,68,68,.3);
+    }
+    .an-title { font-size: 1.35rem; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .an-sub   { font-size: .88rem; color: var(--muted); line-height: 1.6; margin-bottom: 28px; }
+    .an-perfil {
+      display: inline-block; font-size: .72rem; font-weight: 700;
+      padding: 3px 10px; border-radius: 5px; letter-spacing: .06em; text-transform: uppercase;
+      background: rgba(196,26,26,.15); color: var(--primary-light); margin-bottom: 24px;
+    }
+    .an-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 22px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: .875rem; font-weight: 600; text-decoration: none;
+      background: var(--primary); color: #fff;
+      transition: background .15s, transform .1s;
+    }
+    .an-btn:hover { background: var(--primary-dark); transform: translateY(-1px); }
+    .an-btn-sec {
+      background: transparent; border: 1px solid var(--border-hover);
+      color: var(--muted); margin-top: 10px; width: 100%; justify-content: center;
+    }
+    .an-btn-sec:hover { color: var(--text); background: rgba(255,255,255,.05); }
+    .an-code { font-size: .72rem; color: var(--dim); margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <script src="../js/permissions.js"></script>
+  <script src="../js/auth.js"></script>
+
+  <div class="an-wrap">
+    <div class="an-icon">
+      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"
+           fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+      </svg>
+    </div>
+
+    <div class="an-title">Acesso Negado</div>
+    <div class="an-sub">
+      Você não tem permissão para acessar esta página.<br>
+      Entre em contato com o administrador do sistema se acredita que isso é um erro.
+    </div>
+
+    <div id="anPerfilInfo"></div>
+
+    <a id="anBtnHome" href="../Sistema_RQShop.html" class="an-btn">
+      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+        <polyline points="9 22 9 12 15 12 15 22"/>
+      </svg>
+      Ir para o início
+    </a>
+
+    <br>
+
+    <button class="an-btn an-btn-sec" onclick="kanekoLogout()">Sair e fazer login com outra conta</button>
+
+    <div class="an-code">Erro 403 — Acesso Não Autorizado</div>
+  </div>
+
+  <script>
+    (function () {
+      if (!kanekoIsLogado()) {
+        window.location.replace('../Sistema_RQShop.html');
+        return;
+      }
+      const perfil = kanekoGetPerfil();
+      const nome   = kanekoGetNome();
+
+      if (perfil) {
+        document.getElementById('anPerfilInfo').innerHTML =
+          `<span class="an-perfil">${perfil}</span>`;
+      }
+
+      /* Ajusta o botão "início" para a home correta do perfil */
+      const homeUrl = kanekoGetHomeUrl(perfil);
+      document.getElementById('anBtnHome').href = homeUrl;
+    })();
+  </script>
+</body>
+</html>
