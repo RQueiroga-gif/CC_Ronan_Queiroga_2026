@@ -83,6 +83,157 @@
       font-family: monospace; font-size: .75rem;
       background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 3px;
     }
+
+    /* ─── Cadastro de Clientes (cf-*) ──────────────────────────────────────── */
+    .cf-form { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+
+    .cf-section-title {
+      display: flex; align-items: center; gap: 9px;
+      font-size: .95rem; font-weight: 700; color: #fff;
+      margin: 6px 0 -2px;
+    }
+    .cf-section-title .cf-bar { width: 4px; height: 17px; border-radius: 2px; background: #fff; }
+
+    .cf-divider { border: none; border-top: 1px solid var(--border); margin: 2px 0 4px; }
+
+    .cf-row { display: flex; flex-wrap: wrap; gap: 16px; }
+
+    .cf-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .cf-field label { font-weight: 600; font-size: .82rem; color: var(--text); white-space: nowrap; }
+    .cf-field label .cf-req { color: var(--primary-light); }
+    .cf-field input, .cf-field select {
+      border-radius: 9px;
+    }
+    .cf-field input[readonly] { color: var(--muted); background: var(--surface); cursor: default; }
+
+    .cf-w-xs { flex: 0 1 92px;  }
+    .cf-w-sm { flex: 1 1 120px; }
+    .cf-w-md { flex: 1 1 180px; }
+    .cf-w-lg { flex: 2 1 240px; }
+    .cf-w-xl { flex: 3 1 300px; }
+
+    @media (max-width: 640px) {
+      .cf-row { gap: 12px; }
+      .cf-w-xs, .cf-w-sm, .cf-w-md, .cf-w-lg, .cf-w-xl { flex: 1 1 100%; }
+    }
+
+    /* ─── Campo Cidade/Estado/País com lupa (busca em cascata) ──────────────── */
+    .cf-lupa-group { display: flex; gap: 6px; align-items: stretch; }
+    .cf-lupa-group input[readonly] { flex: 1; min-width: 0; cursor: pointer; }
+    .cf-lupa-btn {
+      flex-shrink: 0; width: 38px;
+      border: 1px solid var(--border); border-radius: 9px;
+      background: var(--surface-strong); color: var(--text);
+      cursor: pointer; font-size: .95rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s, border-color .15s;
+    }
+    .cf-lupa-btn:hover { background: var(--bg-hover); border-color: var(--border-hover); }
+
+    .lupa-picker-list {
+      max-height: 320px; overflow-y: auto; margin-top: 10px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .lupa-picker-item {
+      padding: 10px 12px; border-radius: 8px; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      transition: background .12s;
+    }
+    .lupa-picker-item:hover { background: var(--bg-hover); }
+    .lupa-picker-item-nome { font-weight: 600; font-size: .88rem; color: var(--text); }
+    .lupa-picker-item-sub { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+    .lupa-picker-empty { padding: 24px; text-align: center; color: var(--muted); font-size: .85rem; }
+
+    /* ─── Seletor múltiplo estilo "select" (pmx-*) — usado em Permissões Extras ── */
+    .pmx-select { position: relative; }
+    .pmx-trigger {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 10px 13px; background: var(--surface-strong); color: var(--text);
+      font-size: .875rem; font-family: inherit; cursor: pointer; text-align: left;
+      transition: border-color var(--t-fast), box-shadow var(--t-fast);
+    }
+    .pmx-trigger:hover { border-color: var(--border-hover); }
+    .pmx-trigger-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: 8px; }
+    .pmx-trigger-label { color: var(--muted); }
+    .pmx-trigger-badge {
+      background: var(--primary); color: #fff; font-size: .7rem; font-weight: 700;
+      line-height: 1; padding: 3px 7px; border-radius: 999px; min-width: 8px; text-align: center;
+    }
+    .pmx-chevron { flex-shrink: 0; color: var(--muted); transition: transform .15s; }
+    .pmx-select.open .pmx-trigger {
+      border-color: rgba(196, 26, 26, .5);
+      box-shadow: 0 0 0 3px var(--primary-muted);
+    }
+    .pmx-select.open .pmx-chevron { transform: rotate(180deg); }
+    .pmx-panel {
+      position: fixed; z-index: 10050;
+      background: var(--surface); border: 1px solid var(--border-hover); border-radius: var(--radius);
+      box-shadow: var(--shadow-lg); padding: 8px 12px 12px;
+      max-height: 280px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 4px;
+      opacity: 0; transform: translateY(-6px); pointer-events: none;
+      transition: opacity .15s, transform .15s;
+    }
+    .pmx-select.open .pmx-panel { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .pmx-panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+      color: var(--dim); padding: 6px 6px 8px; margin-bottom: 4px;
+      border-bottom: 1px solid var(--border); position: sticky; top: -8px;
+      background: var(--surface);
+    }
+    .pmx-clear-link {
+      color: var(--primary-light); font-weight: 700; text-transform: none;
+      letter-spacing: 0; text-decoration: none; font-size: .72rem;
+    }
+    .pmx-clear-link:hover { text-decoration: underline; }
+    .pmx-group { padding: 6px 0; }
+    .pmx-group + .pmx-group { border-top: 1px solid var(--border); }
+    .pmx-group-title {
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .06em; color: var(--muted); margin: 0 6px 6px;
+    }
+    .pmx-option {
+      display: flex; align-items: center; gap: 9px; font-size: .85rem; font-weight: 500;
+      cursor: pointer; padding: 6px; border-radius: 6px; transition: background .12s;
+    }
+    .pmx-option:hover { background: var(--bg-hover); }
+    .pmx-option-icon { font-size: .95rem; width: 18px; text-align: center; flex-shrink: 0; }
+    .pmx-option input[type="checkbox"] {
+      -webkit-appearance: none; appearance: none;
+      width: 17px; height: 17px; flex-shrink: 0; margin: 0;
+      border: 1.5px solid var(--border-hover); border-radius: 5px;
+      background: var(--surface-strong); cursor: pointer; position: relative;
+      transition: background .15s, border-color .15s;
+    }
+    .pmx-option input[type="checkbox"]:checked {
+      background: var(--primary); border-color: var(--primary);
+    }
+    .pmx-option input[type="checkbox"]:checked::after {
+      content: ''; position: absolute; left: 5px; top: 2px;
+      width: 4px; height: 8px;
+      border: solid #fff; border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+
+    /* ─── Nota informativa dentro de formulários (cf-*) ─────────────────────── */
+    .cf-note {
+      background: var(--surface-strong); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 12px 14px;
+      font-size: .8rem; color: var(--muted); line-height: 1.6;
+    }
+    .cf-note-title {
+      font-weight: 700; color: var(--text); font-size: .78rem;
+      text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px;
+    }
+    .cf-note-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px;
+    }
+    .cf-note-grid strong { color: var(--text); }
+    @media (max-width: 640px) {
+      .cf-note-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body onload="initApp()">
@@ -101,31 +252,94 @@
     <!-- ── Painel direito ──────────────────────────────────────────────────── -->
     <div class="login-right">
       <div class="login-form-wrap">
-        <div class="login-form-header">
-          <h2>Bem-vindo de volta</h2>
-          <p>Entre com sua conta para acessar o sistema</p>
+        <div id="loginStep1">
+          <div class="login-form-header">
+            <h2>Bem-vindo de volta</h2>
+            <p>Entre com sua conta para acessar o sistema</p>
+          </div>
+          <form onsubmit="realizarLogin(event)">
+            <div class="field">
+              <label for="loginEmail">Usuário</label>
+              <input type="text" id="loginEmail" placeholder="Digite seu usuário"
+                     autocomplete="username" required />
+            </div>
+            <div class="field password-field">
+              <label for="loginSenha">Senha</label>
+              <input type="password" id="loginSenha" placeholder="••••••••"
+                     autocomplete="current-password" required />
+              <button type="button" class="toggle-password" id="togglePasswordBtn"
+                      onclick="togglePassword()">Mostrar</button>
+            </div>
+            <div style="text-align:right;margin:-8px 0 4px">
+              <a href="#" style="font-size:.8rem;color:var(--primary-light)" onclick="abrirModalEsqueciSenha();return false;">Esqueci minha senha</a>
+            </div>
+            <button class="login-submit" type="submit">Entrar</button>
+          </form>
+          <div class="login-footer">
+            Use as credenciais definidas em <strong>.env</strong> ou seu usuário cadastrado.
+          </div>
         </div>
-        <form onsubmit="realizarLogin(event)">
-          <div class="field">
-            <label for="loginEmail">Usuário</label>
-            <input type="text" id="loginEmail" placeholder="Digite seu usuário"
-                   autocomplete="username" required />
+
+        <div id="loginStep2FA" style="display:none">
+          <div class="login-form-header">
+            <h2>Verificação em duas etapas</h2>
+            <p>Digite o código de 6 dígitos do seu aplicativo autenticador</p>
           </div>
-          <div class="field password-field">
-            <label for="loginSenha">Senha</label>
-            <input type="password" id="loginSenha" placeholder="••••••••"
-                   autocomplete="current-password" required />
-            <button type="button" class="toggle-password" id="togglePasswordBtn"
-                    onclick="togglePassword()">Mostrar</button>
-          </div>
-          <button class="login-submit" type="submit">Entrar</button>
-        </form>
-        <div class="login-footer">
-          Use as credenciais definidas em <strong>.env</strong> ou seu usuário cadastrado.
+          <form onsubmit="confirmarCodigo2FA(event)">
+            <div class="field">
+              <label for="login2FACodigo">Código</label>
+              <input type="text" id="login2FACodigo" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                     placeholder="000000" autocomplete="one-time-code" required
+                     style="letter-spacing:.3em;text-align:center;font-size:1.2rem" />
+            </div>
+            <button class="login-submit" type="submit">Verificar</button>
+            <div style="text-align:center;margin-top:10px">
+              <a href="#" style="font-size:.8rem;color:var(--primary-light)" onclick="cancelarLogin2FA();return false;">Voltar</a>
+            </div>
+          </form>
         </div>
       </div>
     </div>
 
+  </div>
+
+  <!-- ═══ MODAL ESQUECI MINHA SENHA ══════════════════════════════════════════ -->
+  <div id="modalEsqueciSenha" class="modal-overlay" style="display:none" onclick="fecharModalEsqueciSenha()">
+    <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Esqueci minha senha</h3>
+        <button class="modal-close" onclick="fecharModalEsqueciSenha()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="solicitarResetSenha(event)">
+        <p style="font-size:.85rem;color:var(--muted);margin:0">
+          Informe seu usuário. Se ele tiver um e-mail cadastrado, enviaremos um link para redefinir a senha.
+        </p>
+        <div class="cf-field"><label for="esqueciLogin">Usuário:</label>
+          <input type="text" id="esqueciLogin" placeholder="Seu login" required /></div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Enviar link</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalEsqueciSenha()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL REDEFINIR SENHA (via link do e-mail) ═════════════════════════ -->
+  <div id="modalRedefinirSenha" class="modal-overlay" style="display:none">
+    <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Definir nova senha</h3>
+      </div>
+      <form class="cf-form" onsubmit="confirmarResetSenha(event)">
+        <div class="cf-field"><label for="redefLinkSenha">Nova senha:</label>
+          <input type="password" id="redefLinkSenha" placeholder="Mínimo 8 caracteres (letras e números)" required /></div>
+        <div class="cf-field"><label for="redefLinkConfirmar">Confirmar nova senha:</label>
+          <input type="password" id="redefLinkConfirmar" placeholder="Repita a nova senha" required /></div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Redefinir senha</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- ═══ APP PRINCIPAL ═══════════════════════════════════════════════════════ -->
@@ -305,14 +519,16 @@
             📋 Cadastros <span class="topnav-arrow">▾</span>
           </button>
           <div class="topnav-drop" id="topnav-drop-cadastros">
+            <a href="#" id="menu-link-paises"
+               onclick="_navegarParaSecao('paises');return false;">🌎 Países</a>
+            <a href="#" id="menu-link-estados"
+               onclick="_navegarParaSecao('estados');return false;">🗺️ Estados</a>
+            <a href="#" id="menu-link-cidades"
+               onclick="_navegarParaSecao('cidades');return false;">🏙️ Cidades</a>
             <a href="#" id="menu-link-clientes"
                onclick="_navegarParaSecao('clientes');return false;">👥 Clientes</a>
             <a href="#" id="menu-link-fornecedores"
                onclick="_navegarParaSecao('fornecedores');return false;">🏭 Fornecedores</a>
-            <div id="menu-colaboradores">
-              <a href="#" id="menu-link-colaboradores"
-                 onclick="_navegarParaSecao('colaboradores');return false;">👷 Colaboradores</a>
-            </div>
             <a href="#" id="menu-link-produtos"
                onclick="_navegarParaSecao('produtos');return false;">🏷️ Produtos</a>
           </div>
@@ -332,6 +548,8 @@
                onclick="_navegarParaSecao('pedidosCompra');return false;">🛒 Pedidos de Compra</a>
             <a href="#" id="menu-link-estoque"
                onclick="_navegarParaSecao('estoque');return false;">📦 Estoque</a>
+            <a href="#" id="menu-link-pedidos"
+               onclick="_navegarParaSecao('pedidos');return false;">📋 Pedidos</a>
           </div>
         </div>
 
@@ -351,8 +569,8 @@
             </div>
             <a href="#" id="menu-link-dre"
                onclick="_navegarParaSecao('dre');return false;">📊 DRE / Fluxo de Caixa</a>
-            <a href="#" id="menu-link-pedidos"
-               onclick="_navegarParaSecao('pedidos');return false;">📋 Pedidos</a>
+            <a href="#" id="menu-link-condicoesPagamento"
+               onclick="_navegarParaSecao('condicoesPagamento');return false;">💳 Condições de Pagamento</a>
           </div>
         </div>
 
@@ -364,6 +582,10 @@
             ⚙️ Sistema <span class="topnav-arrow">▾</span>
           </button>
           <div class="topnav-drop" id="topnav-drop-sistema">
+            <div id="menu-colaboradores">
+              <a href="#" id="menu-link-colaboradores"
+                 onclick="_navegarParaSecao('colaboradores');return false;">👷 Colaboradores</a>
+            </div>
             <a href="#" id="menu-link-relatorios"
                onclick="_navegarParaSecao('relatorios');return false;">📈 Relatórios</a>
             <div id="menu-item-usuarios">
@@ -463,7 +685,7 @@
       <!-- ── PAINEL DE SEÇÕES ──────────────────────────────────────────────── -->
       <div id="painelSecao">
         <div class="painel-header">
-          <button class="painel-back" onclick="fecharPainel()">← Dashboard</button>
+          <button class="painel-back" onclick="fecharPainel()">← Voltar</button>
           <span class="painel-titulo" id="painelTitulo"></span>
         </div>
         <div class="painel-body" id="painelBody">
@@ -529,6 +751,8 @@
             <div><h3>Catálogo de Produtos</h3><span>Histórico de cadastros e atualizações</span></div>
             <div style="display:flex;gap:8px">
               <button class="btn btn-secondary" onclick="exportarPDF('Produtos','produtosBody',['Produto','Unid.','Preço','Estoque','Mínimo','Status'])">🖨 PDF</button>
+              <input type="file" id="csvProdutosInput" accept=".csv" style="display:none" onchange="importarProdutosCsv(this)" />
+              <button class="btn btn-secondary" title="CSV com colunas: produto,codigo_barras,unidade,preco_venda,custo_medio,saldo_atual,estoque_minimo" onclick="document.getElementById('csvProdutosInput').click()">⬆ Importar CSV</button>
               <button class="btn btn-primary" data-rbac="estoque" onclick="abrirModalCadastroProduto()">+ Novo Produto</button>
             </div>
           </div>
@@ -601,6 +825,9 @@
               <button class="btn btn-primary"   onclick="abrirModalNovaVenda()">+ Nova Venda</button>
             </div>
           </div>
+          <p style="margin:-4px 0 12px;font-size:.78rem;color:var(--text-muted)" title="A NF-e deste sistema não é integrada à SEFAZ: não emite XML autorizado nem DANFE válido para circulação de mercadoria. Use um provedor de NF-e homologado para emissão fiscal real.">
+            ℹ️ A "NF-e" aqui é um registro fiscal <strong>interno</strong> — não há emissão real junto à SEFAZ.
+          </p>
           <input type="text" id="buscaVenda" class="search-bar" placeholder="🔍 Buscar por NF-e ou fornecedor..."
                  oninput="buscaServerSide('vendas', carregarVendas, renderizarSalesHistory)" />
           <table class="history-table">
@@ -642,6 +869,8 @@
             <div style="display:flex;gap:8px">
               <button class="btn btn-secondary" onclick="exportarPDF('Clientes','clientesBody',['Cód.','Nome','Situação'])">🖨 PDF</button>
               <button class="btn btn-secondary" onclick="exportarClientes()">⬇ CSV</button>
+              <input type="file" id="csvClientesInput" accept=".csv" style="display:none" onchange="importarClientesCsv(this)" />
+              <button class="btn btn-secondary" title="CSV com colunas: cliente,tipo,cpf_cnpj,email,telefone,cep,logradouro,numero,bairro" onclick="document.getElementById('csvClientesInput').click()">⬆ Importar CSV</button>
               <button class="btn btn-primary"   onclick="abrirModalCadastroCliente()">+ Novo Cadastro</button>
             </div>
           </div>
@@ -685,6 +914,71 @@
               <tr><th>Empresa</th><th>CNPJ</th><th>Telefone</th><th>E-mail</th><th>Ações</th></tr>
             </thead>
             <tbody id="fornecedoresBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── PAÍSES ───────────────────────────────────────────────────────────── -->
+      <section id="paises" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Países</span>
+            <span class="sec-stat-val" id="paisesTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Países</h3><span>Nações cadastradas no sistema</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroPais()">+ Novo País</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>País</th><th>Sigla</th><th>DDI</th><th>Moeda</th><th>Ações</th></tr></thead>
+            <tbody id="paisesBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── ESTADOS ──────────────────────────────────────────────────────────── -->
+      <section id="estados" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-blue">
+            <span class="sec-stat-label">Estados</span>
+            <span class="sec-stat-val" id="estadosTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Estados</h3><span>Unidades federativas por país</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroEstado()">+ Novo Estado</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>Estado</th><th>UF</th><th>País</th><th>Ações</th></tr></thead>
+            <tbody id="estadosBody"><tr class="loading-row"><td colspan="4">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── CIDADES ──────────────────────────────────────────────────────────── -->
+      <section id="cidades" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-teal">
+            <span class="sec-stat-label">Cidades</span>
+            <span class="sec-stat-val" id="cidadesTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastradas</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Cidades</h3><span>Municípios por estado</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroCidade()">+ Nova Cidade</button>
+          </div>
+          <input type="text" id="buscaCidade" class="search-bar" placeholder="🔍 Buscar cidade..."
+                 oninput="filtrarTabela(this, 'cidadesBody')" />
+          <table class="history-table">
+            <thead><tr><th>Cidade</th><th>Estado</th><th>Cód. IBGE</th><th>DDD</th><th>Ações</th></tr></thead>
+            <tbody id="cidadesBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -900,6 +1194,61 @@
           <div id="conteudoDetalheRelatorio"></div>
         </div>
 
+        <!-- ── RELATÓRIO DE VENDAS POR PERÍODO ─────────────────────────────── -->
+        <div class="card" id="painelRelatorioVendas">
+          <div class="section-title">
+            <div>
+              <h3 style="margin:0">Relatório de Vendas por Período</h3>
+              <span style="font-size:.8rem;color:var(--text-muted)">Top produtos, clientes e vendedores no intervalo selecionado</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="date" id="relVendasInicio" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem" />
+              <span style="color:var(--text-muted);font-size:.8rem">até</span>
+              <input type="date" id="relVendasFim" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem" />
+              <button class="btn btn-secondary" onclick="carregarRelatorioVendas()" title="Atualizar">&#8635; Atualizar</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;padding:8px 0 20px">
+            <div style="text-align:center;padding:16px;background:var(--surface-strong);border-radius:8px">
+              <div style="font-size:1.6rem;font-weight:700;color:var(--primary)" id="relVendasTotal">—</div>
+              <div style="font-size:.8rem;color:var(--muted)">Vendas no período</div>
+            </div>
+            <div style="text-align:center;padding:16px;background:var(--surface-strong);border-radius:8px">
+              <div style="font-size:1.2rem;font-weight:700;color:var(--success)" id="relVendasFaturamento">—</div>
+              <div style="font-size:.8rem;color:var(--muted)">Faturamento</div>
+            </div>
+            <div style="text-align:center;padding:16px;background:var(--surface-strong);border-radius:8px">
+              <div style="font-size:1.2rem;font-weight:700" id="relVendasTicket">—</div>
+              <div style="font-size:.8rem;color:var(--muted)">Ticket médio</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px">
+            <div>
+              <h4 style="margin:0 0 8px;font-size:.85rem;color:var(--text-muted)">Top Produtos</h4>
+              <table class="history-table" style="width:100%;font-size:.82rem">
+                <thead><tr><th>Produto</th><th>Qtd.</th><th>Total</th></tr></thead>
+                <tbody id="relVendasTopProdutos"><tr class="loading-row"><td colspan="3">Carregando...</td></tr></tbody>
+              </table>
+            </div>
+            <div>
+              <h4 style="margin:0 0 8px;font-size:.85rem;color:var(--text-muted)">Top Clientes</h4>
+              <table class="history-table" style="width:100%;font-size:.82rem">
+                <thead><tr><th>Cliente</th><th>Vendas</th><th>Total</th></tr></thead>
+                <tbody id="relVendasTopClientes"><tr class="loading-row"><td colspan="3">Carregando...</td></tr></tbody>
+              </table>
+            </div>
+            <div>
+              <h4 style="margin:0 0 8px;font-size:.85rem;color:var(--text-muted)">Vendas por Vendedor</h4>
+              <table class="history-table" style="width:100%;font-size:.82rem">
+                <thead><tr><th>Vendedor</th><th>Vendas</th><th>Total</th></tr></thead>
+                <tbody id="relVendasPorVendedor"><tr class="loading-row"><td colspan="3">Carregando...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- ── PAINEL DE LOGS ──────────────────────────────────────────────── -->
         <div class="card" id="painelLogs">
           <div class="section-title">
@@ -918,6 +1267,20 @@
             <div style="text-align:center;padding:40px;color:var(--text-muted)">Carregando atividades...</div>
           </div>
           <div id="atividadesPaginacao" style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center"></div>
+        </div>
+
+        <div class="card" id="painelAuditoria">
+          <div class="section-title">
+            <div>
+              <h3 style="margin:0">Auditoria de Alterações</h3>
+              <span style="font-size:.8rem;color:var(--text-muted)">Valor antigo → novo em campos sensíveis (perfil, permissões, preço/custo)</span>
+            </div>
+            <button class="btn btn-secondary" onclick="carregarAuditoria()" title="Atualizar">&#8635; Atualizar</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>Quando</th><th>Entidade</th><th>ID</th><th>Campo</th><th>De</th><th>Para</th><th>Usuário</th></tr></thead>
+            <tbody id="auditoriaBody"><tr class="loading-row"><td colspan="7">Carregando...</td></tr></tbody>
+          </table>
         </div>
       </section>
 
@@ -1036,6 +1399,27 @@
         </div>
       </section>
 
+      <!-- ── CONDIÇÕES DE PAGAMENTO ───────────────────────────────────────── -->
+      <section id="condicoesPagamento" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Condições</span>
+            <span class="sec-stat-val" id="condPagTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastradas</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Condições de Pagamento</h3><span>Parcelamento usado em vendas, orçamentos e pedidos de compra</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroCondicaoPagamento()">+ Nova Condição</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>Condição</th><th>Parcelas</th><th>Juros</th><th>Multa</th><th>Desconto</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody id="condicoesPagamentoBody"><tr class="loading-row"><td colspan="7">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- ── METAS / KPIs ─────────────────────────────────────────────────── -->
       <section id="metas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
         <div class="card">
@@ -1085,52 +1469,66 @@
 
   <!-- ═══ MODAL CADASTRO USUÁRIO ══════════════════════════════════════════ -->
   <div id="modalCadastroUsuario" class="modal-overlay" style="display:none" onclick="fecharModalCadastroUsuario()">
-    <div class="modal-box" style="max-width:600px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:680px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3>Novo Usuário</h3>
+        <h3>Cadastro de Usuários</h3>
         <button class="modal-close" onclick="fecharModalCadastroUsuario()" title="Fechar">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarUsuario(event)" style="padding-top:8px">
-        <div class="field full">
-          <label for="colabUsuario">Colaborador</label>
-          <select id="colabUsuario"></select>
+      <form class="cf-form" onsubmit="cadastrarUsuario(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados de Acesso</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="colabUsuario">Colaborador:</label>
+            <select id="colabUsuario"></select></div>
         </div>
-        <div class="field full">
-          <label for="perfilUsuario">Perfil de Acesso</label>
-          <select id="perfilUsuario" required></select>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="perfilUsuario">Perfil de Acesso: <span class="cf-req">*</span></label>
+            <select id="perfilUsuario" required></select></div>
+          <div class="cf-field cf-w-md"><label for="loginUsuario">Login: <span class="cf-req">*</span></label>
+            <input type="text" id="loginUsuario" placeholder="Nome de usuário único" required /></div>
+          <div class="cf-field cf-w-lg"><label for="emailUsuario">E-mail de acesso:</label>
+            <input type="email" id="emailUsuario" placeholder="email@empresa.com" /></div>
+          <div class="cf-field cf-w-xs"><label for="statusUsuario">Status:</label>
+            <select id="statusUsuario">
+              <option value="ATIVO">Ativo</option>
+              <option value="INATIVO">Inativo</option>
+            </select></div>
         </div>
-        <div class="field"><label for="loginUsuario">Login</label>
-          <input type="text" id="loginUsuario" placeholder="Nome de usuário único" required /></div>
-        <div class="field"><label for="emailUsuario">E-mail de acesso</label>
-          <input type="email" id="emailUsuario" placeholder="email@empresa.com" /></div>
-        <div class="field"><label for="senhaUsuario">Senha</label>
-          <input type="password" id="senhaUsuario" placeholder="Mínimo 8 caracteres (letras e números)" required /></div>
-        <div class="field"><label for="confirmarSenha">Confirmar Senha</label>
-          <input type="password" id="confirmarSenha" placeholder="Repita a senha" required /></div>
-        <div class="field"><label for="statusUsuario">Status</label>
-          <select id="statusUsuario">
-            <option value="ATIVO">Ativo</option>
-            <option value="INATIVO">Inativo</option>
-          </select></div>
-        <div class="field full">
-          <div class="card" style="background:var(--surface-strong);border:1px solid var(--border);padding:16px">
-            <strong>Permissões por perfil:</strong>
-            <ul style="margin:10px 0 0 20px;line-height:1.8">
-              <li>🔑 <strong>ADMIN</strong> — Acesso total ao sistema</li>
-              <li>🔷 <strong>SUPERVISOR</strong> — Tudo, exceto gerenciar usuários</li>
-              <li>💰 <strong>FINANCEIRO</strong> — Dashboard, NF-e, Contas, Fornecedores</li>
-              <li>📦 <strong>ESTOQUE</strong> — Dashboard, Produtos e Fornecedores</li>
-              <li>🛒 <strong>COMPRAS</strong> — Fornecedores, Produtos, Pedidos de Compra, Estoque</li>
-              <li>💼 <strong>VENDAS</strong> — Clientes, Produtos, Orçamentos, Vendas</li>
-              <li>👤 <strong>ATENDENTE</strong> — Dashboard e Clientes</li>
-            </ul>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Segurança da Conta</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="senhaUsuario">Senha: <span class="cf-req">*</span></label>
+            <input type="password" id="senhaUsuario" placeholder="Mínimo 8 caracteres (letras e números)" required /></div>
+          <div class="cf-field cf-w-md"><label for="confirmarSenha">Confirmar Senha: <span class="cf-req">*</span></label>
+            <input type="password" id="confirmarSenha" placeholder="Repita a senha" required /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Permissões Extras</div>
+        <p style="font-size:.8rem;color:var(--muted);margin:-4px 0 4px">
+          Libera acesso a módulos específicos além do que o perfil já concede — útil quando alguém precisa de uma função pontual de outra área.
+        </p>
+        <div id="permissoesExtraUsuario"></div>
+
+        <div class="cf-note">
+          <div class="cf-note-title">Permissões por perfil</div>
+          <div class="cf-note-grid">
+            <span>🔑 <strong>ADMIN</strong> — Acesso total ao sistema</span>
+            <span>🔷 <strong>SUPERVISOR</strong> — Tudo, exceto gerenciar usuários</span>
+            <span>💰 <strong>FINANCEIRO</strong> — Dashboard, NF-e, Contas, Fornecedores</span>
+            <span>📦 <strong>ESTOQUE</strong> — Dashboard, Produtos e Fornecedores</span>
+            <span>🛒 <strong>COMPRAS</strong> — Fornecedores, Produtos, Pedidos de Compra, Estoque</span>
+            <span>💼 <strong>VENDAS</strong> — Clientes, Produtos, Orçamentos, Vendas</span>
+            <span>👤 <strong>ATENDENTE</strong> — Dashboard e Clientes</span>
           </div>
         </div>
-        <div class="field full">
-          <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Criar Usuário</button>
-            <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroUsuario()">Cancelar</button>
-          </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar Usuário</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroUsuario()">Cancelar</button>
         </div>
       </form>
     </div>
@@ -1138,57 +1536,81 @@
 
   <!-- ═══ MODAL CADASTRO CLIENTE ═══════════════════════════════════════════ -->
   <div id="modalCadastroCliente" class="modal-overlay" style="display:none" onclick="fecharModalCadastroCliente()">
-    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:900px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3>Novo Cliente</h3>
+        <h3>Cadastro de Clientes</h3>
         <button class="modal-close" onclick="fecharModalCadastroCliente()" title="Fechar">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarCliente(event)" style="padding-top:8px">
-        <div class="field"><label for="nomeCliente">Nome Completo</label>
-          <input type="text" id="nomeCliente" placeholder="Nome completo" required /></div>
-        <div class="field"><label for="tipoPessoaCliente">Tipo de Pessoa</label>
-          <select id="tipoPessoaCliente" required>
-            <option value="FISICA">Física</option><option value="JURIDICA">Jurídica</option>
-          </select></div>
-        <div class="field"><label for="cpfCnpjCliente">CPF / CNPJ</label>
-          <input type="text" id="cpfCnpjCliente" placeholder="000.000.000-00" required /></div>
-        <div class="field"><label for="rgInscricaoCliente">RG / Inscrição Estadual</label>
-          <input type="text" id="rgInscricaoCliente" placeholder="Documento secundário" /></div>
-        <div class="field"><label for="dataNascimentoCliente">Data de Nascimento / Abertura</label>
-          <input type="date" id="dataNascimentoCliente" /></div>
-        <div class="field"><label for="emailCliente">E-mail</label>
-          <input type="email" id="emailCliente" placeholder="email@exemplo.com" /></div>
-        <div class="field"><label for="foneCliente">Telefone</label>
-          <input type="tel" id="foneCliente" placeholder="(00) 0000-0000" /></div>
-        <div class="field"><label for="celularCliente">Celular</label>
-          <input type="tel" id="celularCliente" placeholder="(00) 00000-0000" /></div>
-        <div class="field full"><label for="enderCliente">Endereço</label>
-          <input type="text" id="enderCliente" placeholder="Rua/Avenida" /></div>
-        <div class="field"><label for="numeroCliente">Número</label>
-          <input type="text" id="numeroCliente" placeholder="Número" /></div>
-        <div class="field"><label for="complementoCliente">Complemento</label>
-          <input type="text" id="complementoCliente" placeholder="Casa, bloco, sala..." /></div>
-        <div class="field"><label for="bairroCliente">Bairro</label>
-          <input type="text" id="bairroCliente" placeholder="Bairro" /></div>
-        <div class="field"><label for="cepCliente">CEP</label>
-          <input type="text" id="cepCliente" placeholder="00000-000" onblur="buscarCep(this.value, 'Cliente')" /></div>
-        <div class="field"><label for="estadoCliente">Estado</label>
-          <select id="estadoCliente" onchange="renderizarSelectCidadesCliente(this.value)">
-            <option value="">Selecione o estado</option>
-          </select></div>
-        <div class="field"><label for="cidadeCliente">Cidade</label>
-          <select id="cidadeCliente"><option value="">Selecione a cidade</option></select></div>
-        <div class="field"><label for="statusCliente">Status</label>
-          <select id="statusCliente">
-            <option value="ATIVO">Ativo</option><option value="INATIVO">Inativo</option>
-          </select></div>
-        <div class="field full"><label for="observacoesCliente">Observações</label>
-          <textarea id="observacoesCliente" placeholder="Informações adicionais"></textarea></div>
-        <div class="field full">
-          <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Cadastrar Cliente</button>
-            <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroCliente()">Cancelar</button>
+      <form class="cf-form" onsubmit="cadastrarCliente(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Cliente</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xs"><label for="tipoPessoaCliente">Tipo: <span class="cf-req">*</span></label>
+            <select id="tipoPessoaCliente" required>
+              <option value="FISICA">Física</option><option value="JURIDICA">Jurídica</option>
+            </select></div>
+          <div class="cf-field cf-w-xl"><label for="nomeCliente">Cliente: <span class="cf-req">*</span></label>
+            <input type="text" id="nomeCliente" placeholder="Nome completo / Razão social" required /></div>
+          <div class="cf-field cf-w-lg"><label for="nomeFantasiaCliente">Nome Fantasia:</label>
+            <input type="text" id="nomeFantasiaCliente" placeholder="Nome fantasia / apelido" /></div>
+          <div class="cf-field cf-w-sm"><label for="dataNascimentoCliente">Data de nasc:</label>
+            <input type="date" id="dataNascimentoCliente" /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Endereço e Contato</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="enderCliente">Endereço: <span class="cf-req">*</span></label>
+            <input type="text" id="enderCliente" placeholder="Rua/Avenida" required /></div>
+          <div class="cf-field cf-w-xs"><label for="numeroCliente">Número:</label>
+            <input type="text" id="numeroCliente" placeholder="Nº" /></div>
+          <div class="cf-field cf-w-md"><label for="complementoCliente">Complemento:</label>
+            <input type="text" id="complementoCliente" placeholder="Casa, bloco, sala..." /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="bairroCliente">Bairro: <span class="cf-req">*</span></label>
+            <input type="text" id="bairroCliente" placeholder="Bairro" required /></div>
+          <div class="cf-field cf-w-xs"><label for="cepCliente">CEP: <span class="cf-req">*</span></label>
+            <input type="text" id="cepCliente" placeholder="00000-000" onblur="buscarCep(this.value, 'Cliente')" required /></div>
+          <div class="cf-field cf-w-xs"><label for="codIbgeCidadeCliente">Cód. cidade:</label>
+            <input type="text" id="codIbgeCidadeCliente" placeholder="—" readonly tabindex="-1" /></div>
+          <div class="cf-field cf-w-md"><label for="cidadeCliente_nome">Cidade:</label>
+            <div class="cf-lupa-group">
+              <input type="text" id="cidadeCliente_nome" placeholder="Selecionar cidade..." readonly onclick="abrirBuscaCidade(selecionarCidadeParaCliente)" />
+              <input type="hidden" id="cidadeCliente" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCidade(selecionarCidadeParaCliente)" title="Buscar cidade">🔍</button>
+            </div>
           </div>
+          <div class="cf-field cf-w-xs"><label for="estadoCliente">UF:</label>
+            <input type="text" id="estadoCliente" placeholder="—" readonly tabindex="-1" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="foneCliente">Telefone: <span class="cf-req">*</span></label>
+            <input type="tel" id="foneCliente" placeholder="(00) 0000-0000" title="Informe telefone ou celular" /></div>
+          <div class="cf-field cf-w-sm"><label for="celularCliente">Celular: <span class="cf-req">*</span></label>
+            <input type="tel" id="celularCliente" placeholder="(00) 00000-0000" title="Informe telefone ou celular" /></div>
+          <div class="cf-field cf-w-lg"><label for="emailCliente">Email: <span class="cf-req">*</span></label>
+            <input type="email" id="emailCliente" placeholder="email@exemplo.com" required /></div>
+          <div class="cf-field cf-w-md"><label for="siteCliente">Site:</label>
+            <input type="text" id="siteCliente" placeholder="www.exemplo.com" /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Documentos</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="cpfCnpjCliente">CPF/CNPJ: <span class="cf-req">*</span></label>
+            <input type="text" id="cpfCnpjCliente" placeholder="000.000.000-00" required /></div>
+          <div class="cf-field cf-w-sm"><label for="rgInscricaoCliente">RG:</label>
+            <input type="text" id="rgInscricaoCliente" placeholder="Documento secundário" /></div>
+          <div class="cf-field cf-w-md"><label for="condicaoPagamentoCliente">Condição de Pagamento:</label>
+            <select id="condicaoPagamentoCliente"><option value="">À vista</option></select></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Salvar Cliente</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroCliente()">Cancelar</button>
         </div>
       </form>
     </div>
@@ -1244,41 +1666,54 @@
 
   <!-- ═══ MODAL CADASTRO PRODUTO ══════════════════════════════════════════════ -->
   <div id="modalCadastroProduto" class="modal-overlay" style="display:none" onclick="fecharModalCadastroProduto()">
-    <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:760px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">Novo Produto</h3>
+        <h3 class="modal-title">Cadastro de Produtos</h3>
         <button class="modal-close" onclick="fecharModalCadastroProduto()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarProduto(event)">
-        <div class="field full"><label for="descProd">Descrição</label>
-          <input type="text" id="descProd" placeholder="Nome do produto" required /></div>
-        <div class="field"><label for="undProd">Unidade</label>
-          <select id="undProd">
-            <option value="UN">Unidade</option><option value="KG">Quilograma</option>
-            <option value="CX">Caixa</option><option value="LT">Litro</option>
-            <option value="MT">Metro</option><option value="PC">Peça</option>
-          </select></div>
-        <div class="field"><label for="precoVendaProd">Preço de Venda (R$)</label>
-          <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="0,00" /></div>
-        <div class="field"><label for="saldoProdCad">Estoque Atual</label>
-          <input type="number" id="saldoProdCad" min="0" step="0.001" placeholder="0" /></div>
-        <div class="field"><label for="estoqueMinimoInput">Estoque Mínimo</label>
-          <input type="number" id="estoqueMinimoInput" min="0" step="0.001" placeholder="0" /></div>
-        <div class="field"><label for="marcaProd">Marca</label>
-          <select id="marcaProd"><option value="">— Selecione —</option></select></div>
-        <div class="field"><label for="grupoProd">Grupo / Categoria</label>
-          <select id="grupoProd"><option value="">— Selecione —</option></select></div>
-        <div class="field"><label for="codBarrasProd">Cód. de Barras</label>
-          <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
-        <div class="field"><label for="statusProdutoForm">Status</label>
-          <select id="statusProdutoForm">
-            <option value="ATIVO">Ativo</option>
-            <option value="INATIVO">Inativo</option>
-          </select></div>
-        <div class="field full"><div class="form-actions">
+      <form class="cf-form" onsubmit="cadastrarProduto(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Produto</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="descProd">Descrição: <span class="cf-req">*</span></label>
+            <input type="text" id="descProd" placeholder="Nome do produto" required /></div>
+          <div class="cf-field cf-w-sm"><label for="undProd">Unidade: <span class="cf-req">*</span></label>
+            <select id="undProd" required>
+              <option value="UN">Unidade</option><option value="KG">Quilograma</option>
+              <option value="CX">Caixa</option><option value="LT">Litro</option>
+              <option value="MT">Metro</option><option value="PC">Peça</option>
+            </select></div>
+          <div class="cf-field cf-w-xs"><label for="statusProdutoForm">Status:</label>
+            <select id="statusProdutoForm">
+              <option value="ATIVO">Ativo</option>
+              <option value="INATIVO">Inativo</option>
+            </select></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="marcaProd">Marca:</label>
+            <select id="marcaProd"><option value="">— Selecione —</option></select></div>
+          <div class="cf-field cf-w-md"><label for="grupoProd">Grupo / Categoria:</label>
+            <select id="grupoProd"><option value="">— Selecione —</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="codBarrasProd">Cód. de Barras:</label>
+            <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Preço e Estoque</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="precoVendaProd">Preço de Venda (R$): <span class="cf-req">*</span></label>
+            <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="0,00" required /></div>
+          <div class="cf-field cf-w-sm"><label for="saldoProdCad">Estoque Atual:</label>
+            <input type="number" id="saldoProdCad" min="0" step="0.001" placeholder="0" /></div>
+          <div class="cf-field cf-w-sm"><label for="estoqueMinimoInput">Estoque Mínimo: <span class="cf-req">*</span></label>
+            <input type="number" id="estoqueMinimoInput" min="0" step="0.001" placeholder="0" required /></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Cadastrar Produto</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroProduto()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
@@ -1299,156 +1734,434 @@
 
   <!-- ═══ MODAL CADASTRO FORNECEDOR ════════════════════════════════════════════ -->
   <div id="modalCadastroFornecedor" class="modal-overlay" style="display:none" onclick="fecharModalCadastroFornecedor()">
-    <div class="modal-box" style="max-width:720px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">Novo Fornecedor</h3>
+        <h3 class="modal-title">Cadastro de Fornecedores</h3>
         <button class="modal-close" onclick="fecharModalCadastroFornecedor()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarFornecedor(event)">
-        <div class="field full"><label for="nomeFornecedor">Razão Social / Nome</label>
-          <input type="text" id="nomeFornecedor" placeholder="Nome ou razão social" required /></div>
-        <div class="field"><label for="cnpjFornecedor">CNPJ / CPF</label>
-          <input type="text" id="cnpjFornecedor" placeholder="00.000.000/0001-00" /></div>
-        <div class="field"><label for="telefoneFornecedor">Telefone</label>
-          <input type="tel" id="telefoneFornecedor" placeholder="(00) 0000-0000" /></div>
-        <div class="field"><label for="emailFornecedor">E-mail</label>
-          <input type="email" id="emailFornecedor" placeholder="contato@empresa.com" /></div>
-        <div class="field"><label for="cepFornecedor">CEP</label>
-          <input type="text" id="cepFornecedor" placeholder="00000-000" onblur="buscarCep(this.value,'Fornecedor')" /></div>
-        <div class="field"><label for="bairroFornecedor">Bairro</label>
-          <input type="text" id="bairroFornecedor" placeholder="Bairro" /></div>
-        <div class="field full"><label for="enderFornecedor">Endereço</label>
-          <input type="text" id="enderFornecedor" placeholder="Logradouro" /></div>
-        <div class="field"><label for="estadoFornecedor">Estado</label>
-          <select id="estadoFornecedor" onchange="renderizarSelectCidadesFornecedor(this.value)">
-            <option value="">Selecione o estado</option>
-          </select></div>
-        <div class="field"><label for="cidadeFornecedor">Cidade</label>
-          <select id="cidadeFornecedor"><option value="">Selecione a cidade</option></select></div>
-        <div class="field full"><div class="form-actions">
+      <form class="cf-form" onsubmit="cadastrarFornecedor(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Fornecedor</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="nomeFornecedor">Razão Social / Nome: <span class="cf-req">*</span></label>
+            <input type="text" id="nomeFornecedor" placeholder="Nome ou razão social" required /></div>
+          <div class="cf-field cf-w-md"><label for="cnpjFornecedor">CNPJ / CPF: <span class="cf-req">*</span></label>
+            <input type="text" id="cnpjFornecedor" placeholder="00.000.000/0001-00" required /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="telefoneFornecedor">Telefone: <span class="cf-req">*</span></label>
+            <input type="tel" id="telefoneFornecedor" placeholder="(00) 0000-0000" required /></div>
+          <div class="cf-field cf-w-lg"><label for="emailFornecedor">E-mail: <span class="cf-req">*</span></label>
+            <input type="email" id="emailFornecedor" placeholder="contato@empresa.com" required /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Endereço</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="enderFornecedor">Endereço: <span class="cf-req">*</span></label>
+            <input type="text" id="enderFornecedor" placeholder="Logradouro" required /></div>
+          <div class="cf-field cf-w-md"><label for="bairroFornecedor">Bairro: <span class="cf-req">*</span></label>
+            <input type="text" id="bairroFornecedor" placeholder="Bairro" required /></div>
+          <div class="cf-field cf-w-xs"><label for="cepFornecedor">CEP: <span class="cf-req">*</span></label>
+            <input type="text" id="cepFornecedor" placeholder="00000-000" onblur="buscarCep(this.value,'Fornecedor')" required /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="cidadeFornecedor_nome">Cidade:</label>
+            <div class="cf-lupa-group">
+              <input type="text" id="cidadeFornecedor_nome" placeholder="Selecionar cidade..." readonly onclick="abrirBuscaCidade(selecionarCidadeParaFornecedor)" />
+              <input type="hidden" id="cidadeFornecedor" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCidade(selecionarCidadeParaFornecedor)" title="Buscar cidade">🔍</button>
+            </div>
+          </div>
+          <div class="cf-field cf-w-xs"><label for="estadoFornecedor">UF:</label>
+            <input type="text" id="estadoFornecedor" placeholder="—" readonly tabindex="-1" /></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Cadastrar Fornecedor</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroFornecedor()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
 
   <!-- ═══ MODAL NOVA VENDA ══════════════════════════════════════════════════════ -->
   <div id="modalNovaVenda" class="modal-overlay" style="display:none" onclick="fecharModalNovaVenda()">
-    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Nova Venda / NF-e</h3>
         <button class="modal-close" onclick="fecharModalNovaVenda()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="salvarVenda(event)">
-        <div class="field"><label for="cliente">Cliente</label>
-          <select id="cliente" required><option value="">Selecione um cliente</option></select></div>
-        <div class="field"><label for="funcionarioVenda">Vendedor</label>
-          <select id="funcionarioVenda" required><option value="">Selecione o vendedor</option></select></div>
-        <div class="field"><label for="condicaoPagamentoVenda">Condição de Pagamento</label>
-          <select id="condicaoPagamentoVenda"><option value="">À vista (sem parcelas)</option></select></div>
-        <div class="field full">
-          <label>Itens da Venda</label>
-          <div id="itensVenda"></div>
-          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemVenda()">+ Adicionar Item</button>
+      <form class="cf-form" onsubmit="salvarVenda(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados da Venda</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="cliente">Cliente: <span class="cf-req">*</span></label>
+            <select id="cliente" required><option value="">Selecione um cliente</option></select></div>
+          <div class="cf-field cf-w-md"><label for="funcionarioVenda">Vendedor: <span class="cf-req">*</span></label>
+            <select id="funcionarioVenda" required><option value="">Selecione o vendedor</option></select></div>
+          <div class="cf-field cf-w-md"><label for="condicaoPagamentoVenda">Condição de Pagamento:</label>
+            <select id="condicaoPagamentoVenda"><option value="">À vista (sem parcelas)</option></select></div>
         </div>
-        <div class="field full"><label for="observacao">Observações</label>
-          <input type="text" id="observacao" placeholder="Observações da venda..." /></div>
-        <div class="field full"><div class="form-actions">
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Itens da Venda</div>
+        <div id="itensVenda"></div>
+        <button type="button" class="btn btn-secondary" style="align-self:flex-start" onclick="adicionarItemVenda()">+ Adicionar Item</button>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Observações</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="observacao">Observações:</label>
+            <input type="text" id="observacao" placeholder="Observações da venda..." /></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Registrar Venda</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalNovaVenda()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
 
   <!-- ═══ MODAL CADASTRO COLABORADOR ═══════════════════════════════════════════ -->
   <div id="modalCadastroColaborador" class="modal-overlay" style="display:none" onclick="fecharModalCadastroColaborador()">
-    <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:900px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">Novo Colaborador</h3>
+        <h3 class="modal-title">Cadastro de Colaboradores</h3>
         <button class="modal-close" onclick="fecharModalCadastroColaborador()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarFuncionario(event)">
-        <div class="field full"><label for="nomeColab">Nome Completo</label>
-          <input type="text" id="nomeColab" placeholder="Nome completo do colaborador" required /></div>
-        <div class="field"><label for="cpfColab">CPF</label>
-          <input type="text" id="cpfColab" placeholder="000.000.000-00" required /></div>
-        <div class="field"><label for="rgColab">RG</label>
-          <input type="text" id="rgColab" placeholder="Documento RG" /></div>
-        <div class="field"><label for="dataNascColab">Data de Nascimento</label>
-          <input type="date" id="dataNascColab" /></div>
-        <div class="field"><label for="sexoColab">Sexo</label>
-          <select id="sexoColab">
-            <option value="">Não informado</option>
-            <option value="M">Masculino</option>
-            <option value="F">Feminino</option>
-            <option value="OUTRO">Outro</option>
-          </select></div>
-        <div class="field"><label for="idCargoColab">Cargo</label>
-          <select id="idCargoColab"><option value="">Selecione um cargo</option></select></div>
-        <div class="field"><label for="salarioColab">Salário (R$)</label>
-          <input type="number" id="salarioColab" min="0" step="0.01" placeholder="0,00" /></div>
-        <div class="field"><label for="admissaoColab">Data de Admissão</label>
-          <input type="date" id="admissaoColab" /></div>
-        <div class="field"><label for="emailColab">E-mail</label>
-          <input type="email" id="emailColab" placeholder="email@empresa.com" /></div>
-        <div class="field"><label for="foneColab">Telefone</label>
-          <input type="tel" id="foneColab" placeholder="(00) 0000-0000" /></div>
-        <div class="field"><label for="cepColab">CEP</label>
-          <input type="text" id="cepColab" placeholder="00000-000" onblur="buscarCep(this.value, 'Colab')" /></div>
-        <div class="field"><label for="bairroColab">Bairro</label>
-          <input type="text" id="bairroColab" placeholder="Bairro" /></div>
-        <div class="field full"><label for="enderColab">Endereço</label>
-          <input type="text" id="enderColab" placeholder="Rua, Avenida..." /></div>
-        <div class="field"><label for="numColab">Número</label>
-          <input type="text" id="numColab" placeholder="Nº" /></div>
-        <div class="field"><label for="complColab">Complemento</label>
-          <input type="text" id="complColab" placeholder="Apto, Sala..." /></div>
-        <div class="field"><label for="estadoColab">Estado</label>
-          <select id="estadoColab" onchange="renderizarSelectCidadesColab(this.value)">
-            <option value="">Selecione o estado</option>
-          </select></div>
-        <div class="field"><label for="cidadeColab">Cidade</label>
-          <select id="cidadeColab"><option value="">Selecione a cidade</option></select></div>
-        <div class="field"><label for="statusColab">Status</label>
-          <select id="statusColab">
-            <option value="ATIVO">Ativo</option>
-            <option value="AFASTADO">Afastado</option>
-            <option value="INATIVO">Inativo</option>
-          </select></div>
-        <div class="field full"><div class="form-actions">
+      <form class="cf-form" onsubmit="cadastrarFuncionario(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Colaborador</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="nomeColab">Nome Completo: <span class="cf-req">*</span></label>
+            <input type="text" id="nomeColab" placeholder="Nome completo do colaborador" required /></div>
+          <div class="cf-field cf-w-md"><label for="cpfColab">CPF: <span class="cf-req">*</span></label>
+            <input type="text" id="cpfColab" placeholder="000.000.000-00" required /></div>
+          <div class="cf-field cf-w-sm"><label for="rgColab">RG:</label>
+            <input type="text" id="rgColab" placeholder="Documento RG" /></div>
+          <div class="cf-field cf-w-sm"><label for="cnhColab" id="labelCnhColab">CNH:</label>
+            <input type="text" id="cnhColab" placeholder="Nº de registro" maxlength="11" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="dataNascColab">Data de Nascimento: <span class="cf-req">*</span></label>
+            <input type="date" id="dataNascColab" required /></div>
+          <div class="cf-field cf-w-sm"><label for="sexoColab">Sexo:</label>
+            <select id="sexoColab">
+              <option value="">Não informado</option>
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+              <option value="OUTRO">Outro</option>
+            </select></div>
+          <div class="cf-field cf-w-md"><label for="idCargoColab">Cargo: <span class="cf-req">*</span></label>
+            <select id="idCargoColab" required onchange="atualizarObrigatoriedadeCnh(this.value, 'Colab')"><option value="">Selecione um cargo</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="salarioColab">Salário (R$):</label>
+            <input type="number" id="salarioColab" min="0" step="0.01" placeholder="0,00" /></div>
+          <div class="cf-field cf-w-sm"><label for="admissaoColab">Data de Admissão: <span class="cf-req">*</span></label>
+            <input type="date" id="admissaoColab" required /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Endereço e Contato</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="enderColab">Endereço:</label>
+            <input type="text" id="enderColab" placeholder="Rua, Avenida..." /></div>
+          <div class="cf-field cf-w-xs"><label for="numColab">Número:</label>
+            <input type="text" id="numColab" placeholder="Nº" /></div>
+          <div class="cf-field cf-w-md"><label for="complColab">Complemento:</label>
+            <input type="text" id="complColab" placeholder="Apto, Sala..." /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="bairroColab">Bairro:</label>
+            <input type="text" id="bairroColab" placeholder="Bairro" /></div>
+          <div class="cf-field cf-w-xs"><label for="cepColab">CEP:</label>
+            <input type="text" id="cepColab" placeholder="00000-000" onblur="buscarCep(this.value, 'Colab')" /></div>
+          <div class="cf-field cf-w-md"><label for="cidadeColab_nome">Cidade:</label>
+            <div class="cf-lupa-group">
+              <input type="text" id="cidadeColab_nome" placeholder="Selecionar cidade..." readonly onclick="abrirBuscaCidade(selecionarCidadeParaColab)" />
+              <input type="hidden" id="cidadeColab" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCidade(selecionarCidadeParaColab)" title="Buscar cidade">🔍</button>
+            </div>
+          </div>
+          <div class="cf-field cf-w-xs"><label for="estadoColab">UF:</label>
+            <input type="text" id="estadoColab" placeholder="—" readonly tabindex="-1" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="foneColab">Telefone: <span class="cf-req">*</span></label>
+            <input type="tel" id="foneColab" placeholder="(00) 0000-0000" required /></div>
+          <div class="cf-field cf-w-lg"><label for="emailColab">E-mail:</label>
+            <input type="email" id="emailColab" placeholder="email@empresa.com" /></div>
+          <div class="cf-field cf-w-sm"><label for="statusColab">Status:</label>
+            <select id="statusColab">
+              <option value="ATIVO">Ativo</option>
+              <option value="AFASTADO">Afastado</option>
+              <option value="INATIVO">Inativo</option>
+            </select></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Cadastrar Colaborador</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroColaborador()">Cancelar</button>
-        </div></div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO PAÍS ══════════════════════════════════════════════════ -->
+  <div id="modalCadastroPais" class="modal-overlay" style="display:none;z-index:10030" onclick="fecharModalCadastroPais()">
+    <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Cadastro de Países</h3>
+        <button class="modal-close" onclick="fecharModalCadastroPais()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarPais(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do País</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="paisNome">País: <span class="cf-req">*</span></label>
+            <input type="text" id="paisNome" placeholder="Nome do país" required /></div>
+          <div class="cf-field cf-w-xs"><label for="paisSigla">Sigla: <span class="cf-req">*</span></label>
+            <input type="text" id="paisSigla" placeholder="BRA" maxlength="3" required /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xs"><label for="paisDdi">DDI:</label>
+            <input type="text" id="paisDdi" placeholder="55" maxlength="3" /></div>
+          <div class="cf-field cf-w-xs"><label for="paisMoeda">Moeda:</label>
+            <input type="text" id="paisMoeda" placeholder="BRL" maxlength="3" /></div>
+          <div class="cf-field cf-w-md"><label for="paisNacionalidade">Nacionalidade:</label>
+            <input type="text" id="paisNacionalidade" placeholder="Brasileira" /></div>
+          <div class="cf-field cf-w-sm"><label for="paisCodigoIbge">Cód. IBGE:</label>
+            <input type="number" id="paisCodigoIbge" placeholder="—" /></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar País</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroPais()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO ESTADO ══════════════════════════════════════════════════ -->
+  <div id="modalCadastroEstado" class="modal-overlay" style="display:none;z-index:10020" onclick="fecharModalCadastroEstado()">
+    <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Cadastro de Estados</h3>
+        <button class="modal-close" onclick="fecharModalCadastroEstado()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarEstado(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Estado</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="estadoNome">Estado: <span class="cf-req">*</span></label>
+            <input type="text" id="estadoNome" placeholder="Nome do estado" required /></div>
+          <div class="cf-field cf-w-xs"><label for="estadoUf">UF: <span class="cf-req">*</span></label>
+            <input type="text" id="estadoUf" placeholder="SP" maxlength="2" required /></div>
+          <div class="cf-field cf-w-sm"><label for="estadoCodigoIbge">Cód. IBGE:</label>
+            <input type="text" id="estadoCodigoIbge" placeholder="—" maxlength="2" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="estadoPaisNome">País: <span class="cf-req">*</span></label>
+            <div class="cf-lupa-group">
+              <input type="text" id="estadoPaisNome" placeholder="Selecionar país..." readonly onclick="abrirBuscaPais(selecionarPaisParaEstado)" />
+              <input type="hidden" id="estadoPais" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaPais(selecionarPaisParaEstado)" title="Buscar país">🔍</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar Estado</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroEstado()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO CIDADE ══════════════════════════════════════════════════ -->
+  <div id="modalCadastroCidade" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalCadastroCidade()">
+    <div class="modal-box" style="max-width:680px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Cadastro de Cidades</h3>
+        <button class="modal-close" onclick="fecharModalCadastroCidade()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarCidade(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados da Cidade</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="cidadeNome">Cidade: <span class="cf-req">*</span></label>
+            <input type="text" id="cidadeNome" placeholder="Nome da cidade" required /></div>
+          <div class="cf-field cf-w-sm"><label for="cidadeCodigoIbge">Cód. IBGE:</label>
+            <input type="text" id="cidadeCodigoIbge" placeholder="—" maxlength="7" /></div>
+          <div class="cf-field cf-w-xs"><label for="cidadeDdd">DDD:</label>
+            <input type="text" id="cidadeDdd" placeholder="11" maxlength="3" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="cidadeEstadoNome">Estado: <span class="cf-req">*</span></label>
+            <div class="cf-lupa-group">
+              <input type="text" id="cidadeEstadoNome" placeholder="Selecionar estado..." readonly onclick="abrirBuscaEstado(selecionarEstadoParaCidade)" />
+              <input type="hidden" id="cidadeEstado" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaEstado(selecionarEstadoParaCidade)" title="Buscar estado">🔍</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar Cidade</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroCidade()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA PAÍS ══════════════════════════════════════════════════════ -->
+  <div id="modalBuscaPais" class="modal-overlay" style="display:none;z-index:10030" onclick="fecharModalBuscaPais()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar País</h3>
+        <button class="modal-close" onclick="fecharModalBuscaPais()">✕</button>
+      </div>
+      <input type="text" id="buscaPaisPickerInput" class="search-bar" placeholder="🔍 Buscar por nome ou sigla..." oninput="renderizarListaBuscaPais(this.value)" />
+      <div id="listaBuscaPaisPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novoPaisDoPicker()">+ Novo País</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaPais()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA ESTADO ════════════════════════════════════════════════════ -->
+  <div id="modalBuscaEstado" class="modal-overlay" style="display:none;z-index:10020" onclick="fecharModalBuscaEstado()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Estado</h3>
+        <button class="modal-close" onclick="fecharModalBuscaEstado()">✕</button>
+      </div>
+      <input type="text" id="buscaEstadoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome, UF ou país..." oninput="renderizarListaBuscaEstado(this.value)" />
+      <div id="listaBuscaEstadoPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novoEstadoDoPicker()">+ Novo Estado</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaEstado()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA CIDADE ════════════════════════════════════════════════════ -->
+  <div id="modalBuscaCidade" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalBuscaCidade()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Cidade</h3>
+        <button class="modal-close" onclick="fecharModalBuscaCidade()">✕</button>
+      </div>
+      <input type="text" id="buscaCidadePickerInput" class="search-bar" placeholder="🔍 Buscar por nome da cidade, UF ou país..." oninput="renderizarListaBuscaCidade(this.value)" />
+      <div id="listaBuscaCidadePicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novaCidadeDoPicker()">+ Nova Cidade</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaCidade()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO CONDIÇÃO DE PAGAMENTO ══════════════════════════════════ -->
+  <div id="modalCadastroCondicaoPagamento" class="modal-overlay" style="display:none" onclick="fecharModalCadastroCondicaoPagamento()">
+    <div class="modal-box" style="max-width:780px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="tituloModalCondicaoPagamento">Nova Condição de Pagamento</h3>
+        <button class="modal-close" onclick="fecharModalCadastroCondicaoPagamento()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="salvarCondicaoPagamento(event)">
+        <input type="hidden" id="condPagId" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados Gerais</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="condPagNome">Nome: <span class="cf-req">*</span></label>
+            <input type="text" id="condPagNome" placeholder="Ex.: 30/60/90 dias" required /></div>
+          <div class="cf-field cf-w-xs"><label for="condPagJuros">Juros (%):</label>
+            <input type="number" id="condPagJuros" min="0" step="0.01" placeholder="0,00" /></div>
+          <div class="cf-field cf-w-xs"><label for="condPagMulta">Multa (%):</label>
+            <input type="number" id="condPagMulta" min="0" step="0.01" placeholder="0,00" /></div>
+          <div class="cf-field cf-w-xs"><label for="condPagDesconto">Desconto (%):</label>
+            <input type="number" id="condPagDesconto" min="0" step="0.01" placeholder="0,00" /></div>
+          <div class="cf-field cf-w-sm"><label for="condPagAtivo">Status:</label>
+            <select id="condPagAtivo">
+              <option value="1">Ativo</option>
+              <option value="0">Inativo</option>
+            </select></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Parcelas</div>
+        <div id="condPagParcelasLista" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
+          <button type="button" class="btn btn-secondary" onclick="adicionarParcelaCondicaoPagamento()">+ Adicionar Parcela</button>
+          <span style="font-size:.85rem;color:var(--muted)">Soma dos percentuais: <strong id="condPagSomaPercentual">0%</strong></span>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Salvar Condição</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroCondicaoPagamento()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL RÁPIDO — NOVA FORMA DE PAGAMENTO ════════════════════════════════ -->
+  <div id="modalCadastroFormaPagamento" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalCadastroFormaPagamento()">
+    <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Nova Forma de Pagamento</h3>
+        <button class="modal-close" onclick="fecharModalCadastroFormaPagamento()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarFormaPagamentoRapido(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="formaPagamentoNome">Nome: <span class="cf-req">*</span></label>
+            <input type="text" id="formaPagamentoNome" placeholder="Ex.: Boleto, Cartão, Pix" required /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroFormaPagamento()">Cancelar</button>
+        </div>
       </form>
     </div>
   </div>
 
   <!-- ═══ MODAL AJUSTE ESTOQUE ══════════════════════════════════════════════════ -->
   <div id="modalAjusteEstoque" class="modal-overlay" style="display:none" onclick="fecharModalAjusteEstoque()">
-    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:560px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Registrar Ajuste de Estoque</h3>
         <button class="modal-close" onclick="fecharModalAjusteEstoque()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="cadastrarAjusteEstoque(event)">
-        <div class="field full"><label for="ajusteProduto">Produto</label>
-          <select id="ajusteProduto" required><option value="">Selecione um produto</option></select></div>
-        <div class="field"><label for="ajusteTipoMovimento">Tipo</label>
-          <select id="ajusteTipoMovimento">
-            <option value="ENTRADA">Entrada</option>
-            <option value="SAIDA">Saída</option>
-            <option value="AJUSTE">Ajuste</option>
-          </select></div>
-        <div class="field"><label for="ajusteQuantidade">Quantidade</label>
-          <input type="number" id="ajusteQuantidade" min="0.001" step="0.001" placeholder="0" required /></div>
-        <div class="field"><label for="ajusteCusto">Custo Unitário (R$)</label>
-          <input type="number" id="ajusteCusto" min="0" step="0.01" placeholder="0,00 (opcional)" /></div>
-        <div class="field full"><div class="form-actions">
+      <form class="cf-form" onsubmit="cadastrarAjusteEstoque(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Ajuste</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="ajusteProduto">Produto: <span class="cf-req">*</span></label>
+            <select id="ajusteProduto" required><option value="">Selecione um produto</option></select></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="ajusteTipoMovimento">Tipo:</label>
+            <select id="ajusteTipoMovimento">
+              <option value="ENTRADA">Entrada</option>
+              <option value="SAIDA">Saída</option>
+              <option value="AJUSTE">Ajuste</option>
+            </select></div>
+          <div class="cf-field cf-w-sm"><label for="ajusteQuantidade">Quantidade: <span class="cf-req">*</span></label>
+            <input type="number" id="ajusteQuantidade" min="0.001" step="0.001" placeholder="0" required /></div>
+          <div class="cf-field cf-w-sm"><label for="ajusteCusto">Custo Unitário (R$):</label>
+            <input type="number" id="ajusteCusto" min="0" step="0.01" placeholder="0,00 (opcional)" /></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Registrar Ajuste</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalAjusteEstoque()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
@@ -1532,6 +2245,47 @@
           </svg>
           A senha do administrador deve ser alterada no arquivo <code>.env</code> do servidor.
         </div>
+
+        <hr class="cf-divider" style="margin:18px 0" />
+
+        <div id="kp2FASection">
+          <h4 style="margin:0 0 4px;font-size:.9rem">Autenticação em Dois Fatores</h4>
+          <p style="margin:0 0 12px;font-size:.8rem;color:var(--muted)">
+            Adiciona uma camada extra de segurança pedindo um código do seu app autenticador
+            (Google Authenticator, Authy, etc.) a cada login.
+          </p>
+
+          <div id="kp2FADesligado">
+            <button type="button" class="btn btn-secondary" onclick="kpIniciarAtivacao2FA()">Ativar 2FA</button>
+          </div>
+
+          <div id="kp2FASetup" style="display:none">
+            <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+              <img id="kp2FAQrCode" src="" alt="QR Code do 2FA" style="width:160px;height:160px;border-radius:8px;background:#fff;padding:6px" />
+              <div style="flex:1;min-width:200px">
+                <p style="font-size:.8rem;color:var(--muted);margin:0 0 6px">
+                  Escaneie o QR code com o app autenticador, ou digite o código manualmente:
+                </p>
+                <code id="kp2FASecretTexto" style="font-size:.8rem;word-break:break-all;display:block;background:var(--surface-strong);padding:8px;border-radius:6px;margin-bottom:10px"></code>
+                <div class="field">
+                  <label for="kp2FACodigoConfirmar">Digite o código gerado pelo app</label>
+                  <input type="text" id="kp2FACodigoConfirmar" inputmode="numeric" maxlength="6" placeholder="000000" />
+                </div>
+                <div class="kp-form-actions">
+                  <button type="button" class="btn btn-secondary" onclick="kpCancelarSetup2FA()">Cancelar</button>
+                  <button type="button" class="btn btn-primary" onclick="kpConfirmarAtivacao2FA()">Confirmar e Ativar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="kp2FAAtivo" style="display:none">
+            <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface-strong);border-radius:8px">
+              <span style="color:var(--success);font-weight:600">✓ 2FA ativo</span>
+              <button type="button" class="btn btn-secondary" style="margin-left:auto" onclick="kpDesativar2FA()">Desativar</button>
+            </div>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -1544,31 +2298,44 @@
         <h3 class="modal-title" id="modalOrcTitulo">Novo Orçamento</h3>
         <button class="modal-close" onclick="fecharModalNovoOrcamento()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="salvarOrcamento(event)">
-        <div class="field"><label for="orcCliente">Cliente</label>
-          <select id="orcCliente" required><option value="">Selecione o cliente</option></select></div>
-        <div class="field"><label for="orcVendedor">Vendedor</label>
-          <select id="orcVendedor"><option value="">Selecione o vendedor</option></select></div>
-        <div class="field"><label for="orcValidade">Validade do Orçamento</label>
-          <input type="date" id="orcValidade" /></div>
-        <div class="field full">
-          <label>Itens do Orçamento</label>
-          <div id="itensOrcamento"></div>
-          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemOrcamento()">+ Adicionar Item</button>
+      <form class="cf-form" onsubmit="salvarOrcamento(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Orçamento</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="orcCliente">Cliente: <span class="cf-req">*</span></label>
+            <select id="orcCliente" required><option value="">Selecione o cliente</option></select></div>
+          <div class="cf-field cf-w-md"><label for="orcVendedor">Vendedor:</label>
+            <select id="orcVendedor"><option value="">Selecione o vendedor</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="orcValidade">Validade do Orçamento:</label>
+            <input type="date" id="orcValidade" /></div>
         </div>
-        <div class="field full"><label for="orcObservacoes">Observações</label>
-          <input type="text" id="orcObservacoes" placeholder="Condições comerciais, prazo de entrega..." /></div>
-        <div class="field full" id="orcTotaisArea" style="display:none">
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Itens do Orçamento</div>
+        <div id="itensOrcamento"></div>
+        <button type="button" class="btn btn-secondary" style="align-self:flex-start" onclick="adicionarItemOrcamento()">+ Adicionar Item</button>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Observações</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="orcObservacoes">Observações:</label>
+            <input type="text" id="orcObservacoes" placeholder="Condições comerciais, prazo de entrega..." /></div>
+        </div>
+
+        <div id="orcTotaisArea" style="display:none">
           <div style="display:flex;justify-content:flex-end;gap:24px;font-size:.9rem;padding:8px 0">
             <span>Subtotal: <strong id="orcSubtotal">R$ 0,00</strong></span>
             <span>Desconto: <strong id="orcDesconto">R$ 0,00</strong></span>
             <span style="font-size:1rem">Total: <strong id="orcTotal" style="color:var(--primary-light)">R$ 0,00</strong></span>
           </div>
         </div>
-        <div class="field full"><div class="form-actions">
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Salvar Orçamento</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalNovoOrcamento()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
@@ -1602,27 +2369,42 @@
         <h3 class="modal-title">Novo Pedido de Compra</h3>
         <button class="modal-close" onclick="fecharModalNovoPedidoCompra()">✕</button>
       </div>
-      <form class="form-grid" onsubmit="salvarPedidoCompra(event)">
-        <div class="field"><label for="pcFornecedor">Fornecedor</label>
-          <select id="pcFornecedor" required><option value="">Selecione o fornecedor</option></select></div>
-        <div class="field"><label for="pcPrevista">Data de Entrega Prevista</label>
-          <input type="date" id="pcPrevista" /></div>
-        <div class="field full">
-          <label>Itens do Pedido</label>
-          <div id="itensPedidoCompra"></div>
-          <button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="adicionarItemPedidoCompra()">+ Adicionar Item</button>
+      <form class="cf-form" onsubmit="salvarPedidoCompra(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Pedido</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="pcFornecedor">Fornecedor: <span class="cf-req">*</span></label>
+            <select id="pcFornecedor" required><option value="">Selecione o fornecedor</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="pcPrevista">Data de Entrega Prevista:</label>
+            <input type="date" id="pcPrevista" /></div>
+          <div class="cf-field cf-w-md"><label for="pcCondicaoPagamento">Condição de Pagamento:</label>
+            <select id="pcCondicaoPagamento"><option value="">À vista (sem parcelas)</option></select></div>
         </div>
-        <div class="field full"><label for="pcObservacoes">Observações</label>
-          <input type="text" id="pcObservacoes" placeholder="Instruções de entrega, embalagem..." /></div>
-        <div class="field full" id="pcTotaisArea" style="display:none">
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Itens do Pedido</div>
+        <div id="itensPedidoCompra"></div>
+        <button type="button" class="btn btn-secondary" style="align-self:flex-start" onclick="adicionarItemPedidoCompra()">+ Adicionar Item</button>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Observações</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="pcObservacoes">Observações:</label>
+            <input type="text" id="pcObservacoes" placeholder="Instruções de entrega, embalagem..." /></div>
+        </div>
+
+        <div id="pcTotaisArea" style="display:none">
           <div style="display:flex;justify-content:flex-end;padding:8px 0;font-size:.9rem">
             Total: <strong id="pcTotal" style="margin-left:8px;color:var(--primary-light)">R$ 0,00</strong>
           </div>
         </div>
-        <div class="field full"><div class="form-actions">
+
+        <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Salvar Pedido</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalNovoPedidoCompra()">Cancelar</button>
-        </div></div>
+        </div>
       </form>
     </div>
   </div>
@@ -1723,9 +2505,7 @@
     // Fecha qualquer modal aberto com ESC
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      document.querySelectorAll('.modal-overlay').forEach(function (m) {
-        if (m.style.display !== 'none') m.style.display = 'none';
-      });
+      if (window.fecharModalAtivoComProtecao && window.fecharModalAtivoComProtecao()) return;
       if (window.editCtx) window.editCtx = null;
       document.querySelectorAll('.topnav-drop').forEach(function (d) {
         d.classList.remove('open');
