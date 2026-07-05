@@ -9,10 +9,10 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['geral', 'financeiro', 'estoque', 'atendimento'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: true, fornecedores: true, colaboradores: true, produtos: true },
+      cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
       operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true },
-      financeiro: { contasPagar: true, contasReceber: true },
-      sistema:    { relatorios: true, usuarios: true },
+      financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
+      sistema:    { colaboradores: true, relatorios: true, usuarios: true },
     },
     homeSlug: 'geral',
   },
@@ -20,10 +20,10 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['geral', 'financeiro', 'estoque', 'atendimento'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: true, fornecedores: true, colaboradores: true, produtos: true },
+      cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
       operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true },
-      financeiro: { contasPagar: true, contasReceber: true },
-      sistema:    { relatorios: true, usuarios: false },
+      financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
+      sistema:    { colaboradores: true, relatorios: true, usuarios: false },
     },
     homeSlug: 'geral',
   },
@@ -31,7 +31,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['financeiro'],
     topbar: {
       dashboard:  true,
-      financeiro: { contasPagar: true, contasReceber: true },
+      financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
     },
     homeSlug: 'financeiro',
   },
@@ -39,7 +39,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['estoque'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: false, fornecedores: true, colaboradores: false, produtos: true },
+      cadastros:  { clientes: false, fornecedores: true, produtos: true },
       operacoes:  { estoque: true, vendas: false },
     },
     homeSlug: 'estoque',
@@ -48,7 +48,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['atendimento'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: true, fornecedores: false, colaboradores: false, produtos: false },
+      cadastros:  { clientes: true, fornecedores: false, produtos: false },
       operacoes:  { vendas: true, estoque: false, orcamentos: true },
     },
     homeSlug: 'atendimento',
@@ -57,7 +57,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['estoque'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: false, fornecedores: true, colaboradores: false, produtos: true },
+      cadastros:  { clientes: false, fornecedores: true, produtos: true },
       operacoes:  { pedidosCompra: true, estoque: true, vendas: false, orcamentos: false },
     },
     homeSlug: 'estoque',
@@ -66,7 +66,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['geral'],
     topbar: {
       dashboard:  true,
-      cadastros:  { clientes: true, fornecedores: false, colaboradores: false, produtos: true },
+      cadastros:  { clientes: true, fornecedores: false, produtos: true },
       operacoes:  { orcamentos: true, vendas: true, pedidosCompra: false, estoque: false },
     },
     homeSlug: 'geral',
@@ -129,6 +129,10 @@ function kanekoTemDashboard(perfil, slug) {
  * kanekoTemTopbar('SUPERVISOR', 'sistema', 'usuarios') → false
  */
 function kanekoTemTopbar(perfil, secao, subitem) {
+  // Módulo concedido individualmente ao usuário (além do que o perfil already libera)
+  if (subitem !== undefined && typeof kanekoGetPermissoesExtra === 'function') {
+    if (kanekoGetPermissoesExtra().includes(`${secao}:${subitem}`)) return true;
+  }
   const p = kanekoGetPermissoes(perfil);
   if (!p || !p.topbar[secao]) return false;
   const sec = p.topbar[secao];

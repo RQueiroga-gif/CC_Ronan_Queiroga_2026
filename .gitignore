@@ -2,7 +2,9 @@
 node_modules/
 
 # Variáveis de ambiente (NÃO subir no GitHub!)
-.env
+.env*
+!.env.example
+!.env.test.example
 
 # Logs
 *.log

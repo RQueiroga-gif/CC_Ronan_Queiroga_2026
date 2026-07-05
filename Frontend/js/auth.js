@@ -40,6 +40,15 @@ function kanekoGetPerfil() {
   return kanekoGetUsuario()?.perfil?.toUpperCase() ?? null;
 }
 
+/* Módulos extras concedidos individualmente ao usuário, além do perfil (ex.: "operacoes:vendas") */
+function kanekoGetPermissoesExtra() {
+  const token   = kanekoGetToken();
+  const payload = token ? kanekoDecodeJwt(token) : null;
+  if (Array.isArray(payload?.permissoesExtra)) return payload.permissoesExtra;
+  const u = kanekoGetUsuario();
+  return Array.isArray(u?.permissoesExtra) ? u.permissoesExtra : [];
+}
+
 function kanekoGetNome() {
   const u = kanekoGetUsuario();
   return u?.nome || u?.login || 'Usuário';

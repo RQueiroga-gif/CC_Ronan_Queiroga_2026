@@ -207,10 +207,14 @@ function kanekoFiltrarTopnavPrincipal() {
   }
 
   const mapa = {
-    'menu-colaboradores':        kanekoTemTopbar(perfil, 'cadastros',  'colaboradores'),
+    'menu-colaboradores':        kanekoTemTopbar(perfil, 'sistema',    'colaboradores'),
     'menu-item-usuarios':        kanekoTemTopbar(perfil, 'sistema',    'usuarios'),
+    'menu-link-paises':          kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
+    'menu-link-estados':         kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
+    'menu-link-cidades':         kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
     'menu-contas-pagar':         kanekoTemTopbar(perfil, 'financeiro', 'contasPagar'),
     'menu-contas-receber':       kanekoTemTopbar(perfil, 'financeiro', 'contasReceber'),
+    'menu-link-condicoesPagamento': kanekoTemTopbar(perfil, 'financeiro', 'condicoesPagamento'),
     'menu-link-fornecedores':    kanekoTemTopbar(perfil, 'cadastros',  'fornecedores'),
     'menu-link-produtos':        kanekoTemTopbar(perfil, 'cadastros',  'produtos'),
     'menu-link-estoque':         kanekoTemTopbar(perfil, 'operacoes',  'estoque'),

@@ -1,0 +1,12 @@
+**/node_modules
+Backend/.env
+Backend/.env.test
+Backend/.env.local
+Backend/tests
+.env
+.git
+.gitignore
+.claude
+.agents
+*.md
+Como usar o sistema

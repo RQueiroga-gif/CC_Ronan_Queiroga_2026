@@ -7,7 +7,7 @@ let currentUser = null;
 const appState = {
   produtos: [], fornecedores: [], clientes: [], vendas: [],
   funcionarios: [], paises: [], estados: [], cidades: [],
-  cargos: [], perfis: []
+  cargos: [], perfis: [], usuarios: [], metas: []
 };
 
 // Controle de paginação por entidade
@@ -32,7 +32,59 @@ function initApp() {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
   loadTheme();
+  aplicarMascarasCadastro();
+  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  if (resetToken) {
+    _resetTokenPendente = resetToken;
+    document.getElementById('modalRedefinirSenha').style.display = 'flex';
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
   checkAuth();
+}
+
+let _resetTokenPendente = null;
+
+function abrirModalEsqueciSenha() {
+  document.getElementById('modalEsqueciSenha').style.display = 'flex';
+}
+function fecharModalEsqueciSenha() {
+  document.getElementById('modalEsqueciSenha').style.display = 'none';
+}
+
+async function solicitarResetSenha(event) {
+  event.preventDefault();
+  const login = document.getElementById('esqueciLogin').value.trim();
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/esqueci-senha`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login }),
+    });
+    const body = await res.json().catch(() => ({}));
+    showToast(body.mensagem || 'Se o login existir, um e-mail foi enviado.', 'success');
+    fecharModalEsqueciSenha();
+  } catch {
+    showToast('Não foi possível conectar ao backend.', 'error');
+  }
+}
+
+async function confirmarResetSenha(event) {
+  event.preventDefault();
+  const novaSenha = document.getElementById('redefLinkSenha').value;
+  const confirmar = document.getElementById('redefLinkConfirmar').value;
+  if (novaSenha !== confirmar) { showToast('As senhas não coincidem', 'error'); return; }
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/resetar-senha`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: _resetTokenPendente, nova_senha: novaSenha }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(body.error || 'Erro ao redefinir senha', 'error'); return; }
+    showToast(body.mensagem || 'Senha redefinida! Faça login.', 'success');
+    document.getElementById('modalRedefinirSenha').style.display = 'none';
+    _resetTokenPendente = null;
+  } catch {
+    showToast('Não foi possível conectar ao backend.', 'error');
+  }
 }
 
 async function checkAuth() {
@@ -54,6 +106,8 @@ async function checkAuth() {
   }
 }
 
+let _tempToken2FA = null;
+
 async function realizarLogin(event) {
   event.preventDefault();
   const login = document.getElementById('loginEmail').value.trim();
@@ -67,14 +121,50 @@ async function realizarLogin(event) {
     });
     const body = await response.json();
     if (!response.ok) { showToast(body.error || 'Credenciais inválidas', 'error'); return; }
-    currentUser = body.user;
-    localStorage.setItem(authStorageKey, JSON.stringify(currentUser));
-    localStorage.setItem(tokenStorageKey, body.token);
-    showMainApp();
-    carregarDados();
-    const _sec = new URLSearchParams(window.location.search).get('section');
-    if (_sec) setTimeout(() => _navegarParaSecao(_sec), 500);
+    if (body.requiresTwoFactor) {
+      _tempToken2FA = body.tempToken;
+      document.getElementById('loginStep1').style.display = 'none';
+      document.getElementById('loginStep2FA').style.display = '';
+      const codigo = document.getElementById('login2FACodigo');
+      codigo.value = '';
+      codigo.focus();
+      return;
+    }
+    _entrarComSessao(body);
   } catch { showToast('Erro ao autenticar', 'error'); }
+}
+
+async function confirmarCodigo2FA(event) {
+  event.preventDefault();
+  const code = document.getElementById('login2FACodigo').value.trim();
+  if (!code) { showToast('Digite o código', 'warning'); return; }
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/login/2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tempToken: _tempToken2FA, code })
+    });
+    const body = await response.json();
+    if (!response.ok) { showToast(body.error || 'Código incorreto', 'error'); return; }
+    _entrarComSessao(body);
+  } catch { showToast('Erro ao verificar código', 'error'); }
+}
+
+function cancelarLogin2FA() {
+  _tempToken2FA = null;
+  document.getElementById('loginStep2FA').style.display = 'none';
+  document.getElementById('loginStep1').style.display = '';
+  document.getElementById('loginSenha').value = '';
+}
+
+function _entrarComSessao(body) {
+  currentUser = body.user;
+  localStorage.setItem(authStorageKey, JSON.stringify(currentUser));
+  localStorage.setItem(tokenStorageKey, body.token);
+  showMainApp();
+  carregarDados();
+  const _sec = new URLSearchParams(window.location.search).get('section');
+  if (_sec) setTimeout(() => _navegarParaSecao(_sec), 500);
 }
 
 function logout() {
@@ -85,6 +175,7 @@ function logout() {
   if (s) s.type = 'password';
   const t = document.getElementById('togglePasswordBtn');
   if (t) t.textContent = 'Mostrar';
+  cancelarLogin2FA();
   showLoginScreen();
 }
 
@@ -174,6 +265,7 @@ async function abrirPerfilUsuario() {
     if (data.email !== undefined) currentUser.email_login = data.email;
     _kpRenderHeader(_kpData);
     _kpRenderInfoGrid(_kpData);
+    _kpAtualizar2FA(_kpData);
   } catch {
     _kpData = {
       login: currentUser.login,
@@ -184,6 +276,7 @@ async function abrirPerfilUsuario() {
     };
     _kpRenderHeader(_kpData);
     _kpRenderInfoGrid(_kpData);
+    _kpAtualizar2FA(_kpData);
   }
 }
 
@@ -238,7 +331,10 @@ function kpSwitchTab(tab, silent) {
   document.getElementById('kpTabSenha').classList.toggle('kp-tab-active',  !isDados);
   document.getElementById('kpPanelDados').classList.toggle('kp-panel-hidden', !isDados);
   document.getElementById('kpPanelSenha').classList.toggle('kp-panel-hidden',  isDados);
-  if (!silent && !isDados) _kpVerificarAdmin();
+  if (!silent && !isDados) {
+    _kpVerificarAdmin();
+    if (_kpData) _kpAtualizar2FA(_kpData);
+  }
 }
 
 function _kpVerificarAdmin() {
@@ -247,6 +343,56 @@ function _kpVerificarAdmin() {
   const form = document.getElementById('kpFormSenha');
   if (note) note.style.display = isAdmin ? 'flex' : 'none';
   if (form) form.style.display = isAdmin ? 'none' : 'flex';
+}
+
+// O usuário super-admin do .env não tem linha em `usuarios`, então 2FA não se aplica a ele —
+// esconde a seção inteira nesse caso (mesmo critério que o backend usa: ausência de id_usuario).
+function _kpAtualizar2FA(data) {
+  const section = document.getElementById('kp2FASection');
+  if (!section) return;
+  if (!currentUser?.id_usuario) { section.style.display = 'none'; return; }
+  section.style.display = '';
+  const ativo = !!data.two_factor_enabled;
+  document.getElementById('kp2FADesligado').style.display = ativo ? 'none' : '';
+  document.getElementById('kp2FAAtivo').style.display     = ativo ? '' : 'none';
+  document.getElementById('kp2FASetup').style.display     = 'none';
+}
+
+async function kpIniciarAtivacao2FA() {
+  try {
+    const res = await fetchJson(`${API_BASE_URL}/auth/2fa/setup`, { method: 'POST' });
+    document.getElementById('kp2FAQrCode').src = res.qrCodeDataUrl;
+    document.getElementById('kp2FASecretTexto').textContent = res.secret;
+    document.getElementById('kp2FACodigoConfirmar').value = '';
+    document.getElementById('kp2FADesligado').style.display = 'none';
+    document.getElementById('kp2FASetup').style.display = '';
+  } catch (e) { showToast(e.message || 'Erro ao iniciar ativação do 2FA', 'error'); }
+}
+
+function kpCancelarSetup2FA() {
+  document.getElementById('kp2FASetup').style.display = 'none';
+  document.getElementById('kp2FADesligado').style.display = '';
+}
+
+async function kpConfirmarAtivacao2FA() {
+  const code = document.getElementById('kp2FACodigoConfirmar').value.trim();
+  if (!code) { showToast('Digite o código gerado pelo app', 'warning'); return; }
+  try {
+    await fetchJson(`${API_BASE_URL}/auth/2fa/confirmar`, { method: 'POST', body: JSON.stringify({ code }) });
+    showToast('2FA ativado com sucesso! Faça login novamente.', 'success');
+    // Ativar o 2FA invalida o token atual no servidor (token_version) — desloga pra evitar
+    // que a próxima ação falhe com uma mensagem confusa de "sessão expirada".
+    setTimeout(() => logout(), 1200);
+  } catch (e) { showToast(e.message || 'Código incorreto', 'error'); }
+}
+
+async function kpDesativar2FA() {
+  if (!(await confirmarAcao('Desativar a autenticação em dois fatores da sua conta?', 'Desativar 2FA'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/auth/2fa/desativar`, { method: 'POST' });
+    showToast('2FA desativado. Faça login novamente.', 'success');
+    setTimeout(() => logout(), 1200);
+  } catch (e) { showToast(e.message || 'Erro ao desativar 2FA', 'error'); }
 }
 
 function kpAbrirEdicao() {
@@ -339,6 +485,94 @@ function kpResetarFormSenha() {
   if (mlbl) mlbl.textContent  = '';
 }
 
+const _modalFormBaselines = {};
+
+function _serializarFormularioModal(modalId) {
+  const modal = document.getElementById(modalId);
+  const form = modal?.querySelector('form');
+  if (!form) return '';
+  return Array.from(form.elements)
+    .filter((el) => el.name || el.id)
+    .map((el) => {
+      const key = el.name || el.id;
+      if (el.type === 'checkbox' || el.type === 'radio') return `${key}:${el.checked ? '1' : '0'}`;
+      return `${key}:${el.value ?? ''}`;
+    })
+    .join('|');
+}
+
+function marcarModalComoLimpo(modalId) {
+  _modalFormBaselines[modalId] = _serializarFormularioModal(modalId);
+}
+
+function modalTemAlteracoes(modalId) {
+  const atual = _serializarFormularioModal(modalId);
+  if (!atual) return false;
+  return atual !== (_modalFormBaselines[modalId] ?? '');
+}
+
+async function podeDescartarModal(modalId) {
+  if (!modalTemAlteracoes(modalId)) return true;
+  if (typeof confirmarAcao === 'function') {
+    return confirmarAcao('Você tem dados preenchidos neste cadastro. Deseja descartar e fechar?', 'Descartar Cadastro');
+  }
+  return window.confirm('Você tem dados preenchidos neste cadastro. Deseja descartar e fechar?');
+}
+
+async function fecharModalFormulario(modalId, { reset = true, force = false, afterReset } = {}) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return false;
+  if (!force && !(await podeDescartarModal(modalId))) return false;
+  modal.style.display = 'none';
+  const form = modal.querySelector('form');
+  if (reset && form) form.reset();
+  if (typeof afterReset === 'function') afterReset();
+  marcarModalComoLimpo(modalId);
+  return true;
+}
+
+function fecharModalAtivoComProtecao() {
+  const fechadores = [
+    ['modalConfirmar', null],
+    // Cadeia de busca em cascata (Cidade → Estado → País) — checar do mais aninhado
+    // (país) para o menos aninhado (cidade), pois pode haver vários abertos "por trás".
+    ['modalBuscaPais', () => fecharModalBuscaPais()],
+    ['modalCadastroPais', () => fecharModalCadastroPais()],
+    ['modalBuscaEstado', () => fecharModalBuscaEstado()],
+    ['modalCadastroEstado', () => fecharModalCadastroEstado()],
+    ['modalBuscaCidade', () => fecharModalBuscaCidade()],
+    ['modalCadastroCidade', () => fecharModalCadastroCidade()],
+    // Modal rápido de Forma de Pagamento abre em cima do modal de Condição de Pagamento.
+    ['modalCadastroFormaPagamento', () => fecharModalCadastroFormaPagamento()],
+    ['modalCadastroCondicaoPagamento', () => fecharModalCadastroCondicaoPagamento()],
+    ['modalCadastroUsuario', () => fecharModalCadastroUsuario()],
+    ['modalCadastroCliente', () => fecharModalCadastroCliente()],
+    ['modalCadastroProduto', () => fecharModalCadastroProduto()],
+    ['modalCadastroFornecedor', () => fecharModalCadastroFornecedor()],
+    ['modalNovaVenda', () => fecharModalNovaVenda()],
+    ['modalCadastroColaborador', () => fecharModalCadastroColaborador()],
+    ['modalAjusteEstoque', () => fecharModalAjusteEstoque()],
+    ['modalNovoOrcamento', () => fecharModalNovoOrcamento()],
+    ['modalNovoPedidoCompra', () => fecharModalNovoPedidoCompra()],
+    ['modalMeta', () => fecharModalMeta()],
+    ['modalToken', () => fecharModalToken()],
+    ['editModalOverlay', () => fecharModalEdicao()],
+    ['modalAreaRestrita', () => fecharAreaRestrita()],
+    ['modalOverlay', () => fecharModal()],
+    ['modalPerfilUsuario', () => fecharPerfilUsuario()],
+  ];
+  for (const [id, fechar] of fechadores) {
+    const modal = document.getElementById(id);
+    if (modal && modal.style.display !== 'none') {
+      if (fechar) fechar();
+      return true;
+    }
+  }
+  return false;
+}
+
+window.fecharModalAtivoComProtecao = fecharModalAtivoComProtecao;
+
 async function kpSalvarSenha(event) {
   event.preventDefault();
   const senhaAtual = document.getElementById('kpSenhaAtual').value;
@@ -353,8 +587,11 @@ async function kpSalvarSenha(event) {
       method: 'PUT',
       body: JSON.stringify({ senha_atual: senhaAtual, nova_senha: novaSenha }),
     });
-    showToast('Senha alterada com sucesso!', 'success');
+    showToast('Senha alterada com sucesso! Faça login novamente.', 'success');
     kpResetarFormSenha();
+    // Trocar a senha invalida o token atual no servidor — desloga para evitar
+    // que a próxima ação falhe com uma mensagem confusa de "sessão expirada".
+    setTimeout(() => logout(), 1200);
   } catch (e) {
     showToast(e.message || 'Erro ao alterar senha', 'error');
   } finally {
@@ -362,18 +599,8 @@ async function kpSalvarSenha(event) {
   }
 }
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    const ar = document.getElementById('modalAreaRestrita');
-    if (ar && ar.style.display !== 'none') { fecharAreaRestrita(); return; }
-    const em = document.getElementById('editModalOverlay');
-    if (em && em.style.display !== 'none') { fecharModalEdicao(); return; }
-    const mo = document.getElementById('modalOverlay');
-    if (mo && mo.style.display !== 'none') { fecharModal(); return; }
-    const m = document.getElementById('modalPerfilUsuario');
-    if (m && m.style.display !== 'none') fecharPerfilUsuario();
-  }
-});
+// O fechamento com Esc é tratado em um único listener global no final do
+// Sistema_RQShop.html (fecha modal + dropdowns do topnav + user menu).
 
 function aplicarRBAC() {
   if (!currentUser) return;
@@ -391,11 +618,15 @@ function aplicarRBAC() {
     'menu-item-usuarios':   isSupervisor,
     'menu-contas-pagar':    isFinanceiro,
     'menu-contas-receber':  isFinanceiro,
+    'menu-link-condicoesPagamento': isFinanceiro,
     'menu-link-fornecedores': isCompras,
     'menu-link-produtos':     isEstoque,
     'menu-link-estoque':      isEstoque,
     'menu-link-vendas':       isVendas,
     'menu-link-clientes':     isVendas,
+    'menu-link-paises':       isSupervisor,
+    'menu-link-estados':      isSupervisor,
+    'menu-link-cidades':      isSupervisor,
   };
   Object.entries(menuMap).forEach(([id, visible]) => {
     const el = document.getElementById(id);
@@ -473,7 +704,9 @@ function formatCurrency(v) {
 
 function formatDate(v) {
   if (!v) return '—';
-  const d = new Date(v);
+  // Datas "puras" (YYYY-MM-DD, sem horário) são interpretadas pelo JS como UTC meia-noite;
+  // em fusos negativos (Brasil) isso mostra o dia anterior. Forçamos meia-noite LOCAL nesse caso.
+  const d = typeof v === 'string' && !v.includes('T') ? new Date(`${v}T00:00:00`) : new Date(v);
   return isNaN(d.getTime()) ? escapeHtml(v) : d.toLocaleDateString('pt-BR');
 }
 
@@ -510,6 +743,55 @@ async function fetchJson(url, options = {}) {
     throw new Error(body.error || response.statusText || 'Erro de rede');
   }
   return body;
+}
+
+// Upload de arquivo via multipart/form-data — não usa fetchJson porque o Content-Type
+// (com o boundary do multipart) precisa ser definido automaticamente pelo browser.
+async function uploadArquivo(url, file, campo = 'arquivo') {
+  const formData = new FormData();
+  formData.append(campo, file);
+  let response;
+  try {
+    response = await fetch(url, { method: 'POST', headers: getAuthHeaders(), body: formData });
+  } catch {
+    throw new Error('Não foi possível conectar ao backend. Verifique se o servidor está rodando.');
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) { logout(); throw new Error('Sessão expirada. Faça login novamente.'); }
+    throw new Error(body.error || response.statusText || 'Erro de rede');
+  }
+  return body;
+}
+
+function _mostrarResultadoImportacao(res) {
+  const msg = `${res.importados} registro(s) importado(s)` + (res.erros.length ? ` — ${res.erros.length} com erro (veja o console)` : '');
+  showToast(msg, res.erros.length ? 'warning' : 'success');
+  if (res.erros.length) console.warn('Erros na importação CSV:', res.erros);
+}
+
+function importarProdutosCsv(inputEl) {
+  const file = inputEl.files[0];
+  if (!file) return;
+  uploadArquivo(`${API_BASE_URL}/api/produtos/importar-csv`, file)
+    .then((res) => {
+      _mostrarResultadoImportacao(res);
+      inputEl.value = '';
+      carregarProdutos().then(() => { renderizarProdutosTabela(); renderizarEstoque(); });
+    })
+    .catch((e) => showToast(e.message, 'error'));
+}
+
+function importarClientesCsv(inputEl) {
+  const file = inputEl.files[0];
+  if (!file) return;
+  uploadArquivo(`${API_BASE_URL}/api/clientes/importar-csv`, file)
+    .then((res) => {
+      _mostrarResultadoImportacao(res);
+      inputEl.value = '';
+      carregarClientes().then(() => renderizarClientesHistory());
+    })
+    .catch((e) => showToast(e.message, 'error'));
 }
 
 // ─── VALIDAÇÕES CPF / CNPJ ─────────────────────────────────────────────────────
@@ -559,6 +841,95 @@ function validarCEP(cep) {
   return !cep || /^\d{5}-?\d{3}$/.test(cep.trim());
 }
 
+function somenteDigitos(valor, max = Infinity) {
+  return String(valor ?? '').replace(/\D/g, '').slice(0, max);
+}
+
+function formatarCPF(valor) {
+  const n = somenteDigitos(valor, 11);
+  return n
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+}
+
+function formatarCNPJ(valor) {
+  const n = somenteDigitos(valor, 14);
+  return n
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/^(\d{2})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3/$4')
+    .replace(/^(\d{2})\.(\d{3})\.(\d{3})\/(\d{4})(\d)/, '$1.$2.$3/$4-$5');
+}
+
+function formatarCpfCnpj(valor) {
+  const n = somenteDigitos(valor, 14);
+  if (!n) return '';
+  return n.length <= 11 ? formatarCPF(n) : formatarCNPJ(n);
+}
+
+function formatarCEP(valor) {
+  const n = somenteDigitos(valor, 8);
+  return n.replace(/^(\d{5})(\d)/, '$1-$2');
+}
+
+function formatarTelefone(valor) {
+  const n = somenteDigitos(valor, 11);
+  if (n.length <= 10) {
+    return n
+      .replace(/^(\d{2})(\d)/, '($1) $2')
+      .replace(/^(\(\d{2}\) \d{4})(\d)/, '$1-$2');
+  }
+  return n
+    .replace(/^(\d{2})(\d)/, '($1) $2')
+    .replace(/^(\(\d{2}\) \d{5})(\d)/, '$1-$2');
+}
+
+function _aplicarMascaraInput(id, formatter, maxLength) {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.maskBound === 'true') return;
+  el.maxLength = maxLength;
+  el.value = formatter(el.value);
+  el.addEventListener('input', () => {
+    el.value = formatter(el.value);
+  });
+  el.dataset.maskBound = 'true';
+}
+
+function aplicarMascarasCadastro() {
+  [
+    ['cpfCnpjCliente', formatarCpfCnpj, 18],
+    ['cnpjFornecedor', formatarCpfCnpj, 18],
+    ['ec_cpf', formatarCpfCnpj, 18],
+    ['ef_cnpj', formatarCpfCnpj, 18],
+  ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+
+  [
+    ['cpfColab', formatarCPF, 14],
+    ['ef2_doc', formatarCPF, 14],
+  ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+
+  [
+    ['cepCliente', formatarCEP, 9],
+    ['cepFornecedor', formatarCEP, 9],
+    ['cepColab', formatarCEP, 9],
+    ['ec_cep', formatarCEP, 9],
+    ['ef_cep', formatarCEP, 9],
+    ['ef2_cep', formatarCEP, 9],
+  ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+
+  [
+    ['foneCliente', formatarTelefone, 15],
+    ['celularCliente', formatarTelefone, 15],
+    ['telefoneFornecedor', formatarTelefone, 15],
+    ['foneColab', formatarTelefone, 15],
+    ['ec_fone', formatarTelefone, 15],
+    ['ec_celular', formatarTelefone, 15],
+    ['ef_fone', formatarTelefone, 15],
+    ['ef2_fone', formatarTelefone, 15],
+  ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+}
+
 function assertCampos(checks) {
   for (const [val, msg] of checks) {
     if (!val) { showToast(msg, 'error'); return false; }
@@ -585,8 +956,9 @@ const _SECAO_TITULOS = {
   estoque: 'Estoque', produtos: 'Produtos', vendas: 'Vendas / NF-e',
   pedidos: 'Pedidos', clientes: 'Clientes', fornecedores: 'Fornecedores',
   colaboradores: 'Colaboradores', usuarios: 'Usuários',
+  paises: 'Países', estados: 'Estados', cidades: 'Cidades',
   contasPagar: 'Contas a Pagar', contasReceber: 'Contas a Receber', relatorios: 'Relatórios',
-  metas: 'Metas / KPIs', tokens: 'Tokens de API',
+  metas: 'Metas / KPIs', tokens: 'Tokens de API', condicoesPagamento: 'Condições de Pagamento',
   orcamentos: 'Orçamentos', pedidosCompra: 'Pedidos de Compra', dre: 'DRE / Fluxo de Caixa',
 };
 
@@ -594,28 +966,32 @@ const _SECAO_TITULOS = {
 const _PERM_SECAO = {
   clientes:      ['cadastros',  'clientes'],
   fornecedores:  ['cadastros',  'fornecedores'],
-  colaboradores: ['cadastros',  'colaboradores'],
+  colaboradores: ['sistema',    'colaboradores'],
   produtos:      ['cadastros',  'produtos'],
+  paises:        ['cadastros',  'localidades'],
+  estados:       ['cadastros',  'localidades'],
+  cidades:       ['cadastros',  'localidades'],
   pedidos:       ['operacoes',  'vendas'],
   vendas:        ['operacoes',  'vendas'],
   estoque:       ['operacoes',  'estoque'],
   contasPagar:   ['financeiro', 'contasPagar'],
   contasReceber: ['financeiro', 'contasReceber'],
+  condicoesPagamento: ['financeiro', 'condicoesPagamento'],
   relatorios:    ['sistema',    'relatorios'],
   usuarios:      ['sistema',    'usuarios'],
   metas:         ['sistema',    'relatorios'],
   tokens:        ['sistema',    'usuarios'],
-  orcamentos:    ['operacoes',  'vendas'],
-  pedidosCompra: ['operacoes',  'estoque'],
+  orcamentos:    ['operacoes',  'orcamentos'],
+  pedidosCompra: ['operacoes',  'pedidosCompra'],
   dre:           ['financeiro', 'contasPagar'],
 };
 
 // Seções por grupo de topnav
 const _GRUPO_SECOES = {
-  cadastros:  ['clientes', 'fornecedores', 'colaboradores', 'produtos'],
+  cadastros:  ['paises', 'estados', 'cidades', 'clientes', 'fornecedores', 'produtos'],
   operacoes:  ['orcamentos', 'pedidos', 'vendas', 'pedidosCompra', 'estoque'],
-  financeiro: ['contasPagar', 'contasReceber', 'dre'],
-  sistema:    ['relatorios', 'usuarios', 'metas', 'tokens'],
+  financeiro: ['contasPagar', 'contasReceber', 'dre', 'condicoesPagamento'],
+  sistema:    ['colaboradores', 'relatorios', 'usuarios', 'metas', 'tokens'],
 };
 
 const _GRUPO_TITULOS = {
@@ -624,10 +1000,11 @@ const _GRUPO_TITULOS = {
 };
 
 const _SECAO_GRUPO = {
-  clientes: 'cadastros', fornecedores: 'cadastros', colaboradores: 'cadastros', produtos: 'cadastros',
+  clientes: 'cadastros', fornecedores: 'cadastros', produtos: 'cadastros',
+  paises: 'cadastros', estados: 'cadastros', cidades: 'cadastros',
   pedidos: 'operacoes', vendas: 'operacoes', estoque: 'operacoes', orcamentos: 'operacoes', pedidosCompra: 'operacoes',
-  contasPagar: 'financeiro', contasReceber: 'financeiro', dre: 'financeiro',
-  relatorios: 'sistema', usuarios: 'sistema', metas: 'sistema', tokens: 'sistema',
+  contasPagar: 'financeiro', contasReceber: 'financeiro', dre: 'financeiro', condicoesPagamento: 'financeiro',
+  colaboradores: 'sistema', relatorios: 'sistema', usuarios: 'sistema', metas: 'sistema', tokens: 'sistema',
 };
 
 function toggleGrupo(id) {
@@ -819,10 +1196,14 @@ function _navegarParaSecao(secao) {
     clientes:      () => carregarAuxiliares(),
     fornecedores:  () => carregarAuxiliares(),
     colaboradores: () => { carregarFuncionarios(); carregarAuxiliares(); carregarCargos(); },
+    paises:        () => carregarLocalidades(),
+    estados:       () => carregarLocalidades(),
+    cidades:       () => carregarLocalidades(),
     usuarios:      () => { carregarFuncionarios(); carregarPerfis(); carregarUsuarios(); },
     contasPagar:   () => carregarContasPagar(),
     contasReceber: () => carregarContasReceber(),
-    relatorios:    () => carregarAtividades(),
+    condicoesPagamento: () => { carregarFormasPagamento(); carregarCondicoesPagamento(); },
+    relatorios:    () => { carregarAtividades(); carregarAuditoria(); carregarRelatorioVendas(); },
     metas:         () => carregarMetas(),
     tokens:        () => carregarTokens(),
     orcamentos:    () => carregarOrcamentos(),
@@ -1617,8 +1998,6 @@ function _drawBars(data, w, h) {
   }).join('');
 }
 
-function mostrarDetalhesDashboard() {}
-
 // ─── RELATÓRIOS ────────────────────────────────────────────────────────────────
 
 function mostrarDetalhesRelatorio(tipo) {
@@ -1777,6 +2156,10 @@ function renderizarProdutosTabela() {
 
 async function cadastrarProduto(event) {
   event.preventDefault();
+  const precoVal      = document.getElementById('precoVendaProd').value;
+  const estoqueMinVal = document.getElementById('estoqueMinimoInput').value;
+  if (!precoVal)      { showToast('Preço de Venda é obrigatório', 'error'); return; }
+  if (!estoqueMinVal) { showToast('Estoque Mínimo é obrigatório', 'error'); return; }
   await withLoading(event, async () => {
     const dados = {
       produto:        document.getElementById('descProd').value,
@@ -1792,7 +2175,7 @@ async function cadastrarProduto(event) {
     try {
       await fetchJson(`${API_BASE_URL}/api/produtos`, { method: 'POST', body: JSON.stringify(dados) });
       showToast('Produto cadastrado com sucesso!');
-      fecharModalCadastroProduto();
+      fecharModalCadastroProduto(true);
       await carregarProdutos();
       renderizarProdutosTabela();
       renderizarEstoque();
@@ -1825,8 +2208,8 @@ function renderizarFornecedores() {
   tbody.innerHTML = appState.fornecedores.map((f) => `
     <tr>
       <td>${escapeHtml(f.fornecedor)}</td>
-      <td>${escapeHtml(f.cpf_cnpj||'—')}</td>
-      <td>${escapeHtml(f.telefone||'—')}</td>
+      <td>${escapeHtml(formatarCpfCnpj(f.cpf_cnpj) || '—')}</td>
+      <td>${escapeHtml(formatarTelefone(f.telefone) || '—')}</td>
       <td>${escapeHtml(f.email||'—')}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         <button class="btn-icon" onclick="editarFornecedor(${f.id_fornecedor})">✏️ Editar</button>
@@ -1845,13 +2228,25 @@ async function cadastrarFornecedor(event) {
   event.preventDefault();
   const emailForn = document.getElementById('emailFornecedor').value;
   const cepForn   = document.getElementById('cepFornecedor')?.value;
-  if (!validarEmail(emailForn)) { showToast('E-mail inválido', 'error'); return; }
-  if (!validarCEP(cepForn))     { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  const docForn   = document.getElementById('cnpjFornecedor').value;
+  const foneForn  = document.getElementById('telefoneFornecedor')?.value;
+  const enderForn = document.getElementById('enderFornecedor')?.value;
+  const bairroForn= document.getElementById('bairroFornecedor')?.value;
+  if (!docForn)                     { showToast('CNPJ/CPF é obrigatório', 'error'); return; }
+  if (!validarCpfCnpj(docForn))     { showToast('CPF ou CNPJ inválido — verifique os dígitos', 'error'); return; }
+  if (!emailForn)                   { showToast('E-mail é obrigatório', 'error'); return; }
+  if (!validarEmail(emailForn))     { showToast('E-mail inválido', 'error'); return; }
+  if (!foneForn)                    { showToast('Telefone é obrigatório', 'error'); return; }
+  if (!validarTelefone(foneForn))   { showToast('Telefone inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
+  if (!enderForn)                   { showToast('Endereço é obrigatório', 'error'); return; }
+  if (!bairroForn)                  { showToast('Bairro é obrigatório', 'error'); return; }
+  if (!cepForn)                     { showToast('CEP é obrigatório', 'error'); return; }
+  if (!validarCEP(cepForn))         { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
   await withLoading(event, async () => {
     const dados = {
       fornecedor:  document.getElementById('nomeFornecedor').value,
-      cpf_cnpj:    document.getElementById('cnpjFornecedor').value,
-      telefone:    document.getElementById('telefoneFornecedor').value,
+      cpf_cnpj:    somenteDigitos(document.getElementById('cnpjFornecedor').value, 14) || null,
+      telefone:    formatarTelefone(document.getElementById('telefoneFornecedor').value) || null,
       email:       document.getElementById('emailFornecedor').value,
       logradouro:  document.getElementById('enderFornecedor')?.value || null,
       bairro:      document.getElementById('bairroFornecedor')?.value || null,
@@ -1862,7 +2257,7 @@ async function cadastrarFornecedor(event) {
     try {
       await fetchJson(`${API_BASE_URL}/api/fornecedores`, { method: 'POST', body: JSON.stringify(dados) });
       showToast('Fornecedor cadastrado com sucesso!');
-      fecharModalCadastroFornecedor();
+      fecharModalCadastroFornecedor(true);
       await carregarFornecedores();
     } catch (err) { showToast(err.message || 'Erro ao cadastrar fornecedor', 'error'); }
   });
@@ -1883,30 +2278,29 @@ async function excluirFornecedor(id_fornecedor) {
 async function abrirModalCadastroCliente() {
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
 
-  const selEstado = document.getElementById('estadoCliente');
-  if (selEstado) selEstado.innerHTML = '<option value="">Selecione o estado</option>' +
-    (appState.estados || []).map((e) => `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`).join('');
+  document.getElementById('cidadeCliente').value = '';
+  document.getElementById('cidadeCliente_nome').value = '';
+  document.getElementById('estadoCliente').value = '';
 
-  const selCidade = document.getElementById('cidadeCliente');
-  if (selCidade) selCidade.innerHTML = '<option value="">Selecione a cidade</option>';
+  const codIbge = document.getElementById('codIbgeCidadeCliente');
+  if (codIbge) codIbge.value = '';
+
+  await _popularSelectCondicoesPagamento('condicaoPagamentoCliente');
 
   document.getElementById('modalCadastroCliente').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroCliente');
 }
 
-async function renderizarSelectCidadesCliente(id_estado) {
-  const el = document.getElementById('cidadeCliente');
+function atualizarCodIbgeCliente(id_cidade) {
+  const el = document.getElementById('codIbgeCidadeCliente');
   if (!el) return;
-  if (!id_estado) { el.innerHTML = '<option value="">Selecione a cidade</option>'; return; }
-  try {
-    const cidades = await fetchJson(`${API_BASE_URL}/api/cidades?id_estado=${encodeURIComponent(id_estado)}`);
-    el.innerHTML = '<option value="">Selecione a cidade</option>' +
-      cidades.map((c) => `<option value="${c.id_cidade}">${escapeHtml(c.cidade || '')}</option>`).join('');
-  } catch { el.innerHTML = '<option value="">Erro ao carregar cidades</option>'; }
+  const cidade = (appState.cidades || []).find((c) => String(c.id_cidade) === String(id_cidade));
+  el.value = cidade?.codigo_ibge || '';
 }
 
-function fecharModalCadastroCliente() {
-  document.getElementById('modalCadastroCliente').style.display = 'none';
-  document.getElementById('modalCadastroCliente').querySelector('form').reset();
+function fecharModalCadastroCliente(force = false) {
+  return fecharModalFormulario('modalCadastroCliente', { force });
 }
 
 function _atualizarResumoClientes() {
@@ -1945,35 +2339,43 @@ function renderizarClientesHistory() {
 
 async function cadastrarCliente(event) {
   event.preventDefault();
-  const docVal   = document.getElementById('cpfCnpjCliente').value;
-  const emailVal = document.getElementById('emailCliente').value;
-  const foneVal  = document.getElementById('foneCliente').value;
-  const cepVal   = document.getElementById('cepCliente').value;
+  const docVal    = document.getElementById('cpfCnpjCliente').value;
+  const emailVal  = document.getElementById('emailCliente').value;
+  const foneVal   = document.getElementById('foneCliente').value;
+  const celularVal= document.getElementById('celularCliente').value;
+  const cepVal    = document.getElementById('cepCliente').value;
   if (docVal && !validarCpfCnpj(docVal)) { showToast('CPF ou CNPJ inválido — verifique os dígitos', 'error'); return; }
-  if (!validarEmail(emailVal))   { showToast('E-mail inválido', 'error'); return; }
-  if (!validarTelefone(foneVal)) { showToast('Telefone inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
-  if (!validarCEP(cepVal))       { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  if (!emailVal)                   { showToast('E-mail é obrigatório', 'error'); return; }
+  if (!validarEmail(emailVal))     { showToast('E-mail inválido', 'error'); return; }
+  if (!foneVal && !celularVal)     { showToast('Informe telefone ou celular', 'error'); return; }
+  if (!validarTelefone(foneVal))   { showToast('Telefone inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
+  if (!validarTelefone(celularVal)){ showToast('Celular inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
+  if (!cepVal)                     { showToast('CEP é obrigatório', 'error'); return; }
+  if (!validarCEP(cepVal))         { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
   await withLoading(event, async () => {
     const dados = {
-      cliente:        document.getElementById('nomeCliente').value,
-      tipo:       document.getElementById('tipoPessoaCliente').value,
-      cpf_cnpj:   docVal,
-      rg_ins_est: document.getElementById('rgInscricaoCliente').value || null,
-      data_nascimento:document.getElementById('dataNascimentoCliente').value || null,
-      email:          emailVal || null,
-      telefone:       foneVal || null,
-      logradouro:     document.getElementById('enderCliente').value || null,
-      numero:         document.getElementById('numeroCliente').value || null,
-      bairro:         document.getElementById('bairroCliente').value || null,
-      cep:            cepVal.replace(/\D/g, '') || null,
-      id_cidade:      parseInt(document.getElementById('cidadeCliente').value||'0') || null,
-      status:         document.getElementById('statusCliente').value,
-      observacoes:    document.getElementById('observacoesCliente').value || null,
+      cliente:               document.getElementById('nomeCliente').value,
+      nome_fantasia:         document.getElementById('nomeFantasiaCliente').value || null,
+      tipo:                  document.getElementById('tipoPessoaCliente').value,
+      cpf_cnpj:              somenteDigitos(docVal, 14),
+      rg_ins_est:            document.getElementById('rgInscricaoCliente').value || null,
+      data_nascimento:       document.getElementById('dataNascimentoCliente').value || null,
+      email:                 emailVal || null,
+      telefone:              formatarTelefone(foneVal) || null,
+      celular:               formatarTelefone(celularVal) || null,
+      site:                  document.getElementById('siteCliente').value || null,
+      logradouro:            document.getElementById('enderCliente').value || null,
+      numero:                document.getElementById('numeroCliente').value || null,
+      complemento:           document.getElementById('complementoCliente').value || null,
+      bairro:                document.getElementById('bairroCliente').value || null,
+      cep:                   cepVal.replace(/\D/g, '') || null,
+      id_cidade:             parseInt(document.getElementById('cidadeCliente').value||'0') || null,
+      id_condicao_pagamento: parseInt(document.getElementById('condicaoPagamentoCliente').value||'0') || null,
     };
     try {
       await fetchJson(`${API_BASE_URL}/api/clientes`, { method: 'POST', body: JSON.stringify(dados) });
       showToast('Cliente cadastrado com sucesso!');
-      fecharModalCadastroCliente();
+      fecharModalCadastroCliente(true);
       await carregarClientes();
       renderizarClientesHistory();
       renderizarSelectClientes();
@@ -1986,6 +2388,7 @@ async function cadastrarCliente(event) {
 async function abrirModalCadastroProduto() {
   document.getElementById('modalCadastroProduto').style.display = 'flex';
   await _popularSelectsMarcasGrupos();
+  marcarModalComoLimpo('modalCadastroProduto');
 }
 
 async function _popularSelectsMarcasGrupos() {
@@ -2010,9 +2413,8 @@ async function _popularSelectsMarcasGrupos() {
     }
   } catch { /* silencioso — campos opcionais */ }
 }
-function fecharModalCadastroProduto() {
-  document.getElementById('modalCadastroProduto').style.display = 'none';
-  document.getElementById('modalCadastroProduto').querySelector('form').reset();
+function fecharModalCadastroProduto(force = false) {
+  return fecharModalFormulario('modalCadastroProduto', { force });
 }
 function _atualizarResumoProdutos() {
   const lista  = appState.produtos || [];
@@ -2033,29 +2435,17 @@ function _atualizarResumoProdutos() {
 async function abrirModalCadastroFornecedor() {
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
 
-  const selEstado = document.getElementById('estadoFornecedor');
-  if (selEstado) selEstado.innerHTML = '<option value="">Selecione o estado</option>' +
-    (appState.estados || []).map((e) => `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`).join('');
-
-  const selCidade = document.getElementById('cidadeFornecedor');
-  if (selCidade) selCidade.innerHTML = '<option value="">Selecione a cidade</option>';
+  document.getElementById('cidadeFornecedor').value = '';
+  document.getElementById('cidadeFornecedor_nome').value = '';
+  document.getElementById('estadoFornecedor').value = '';
 
   document.getElementById('modalCadastroFornecedor').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroFornecedor');
 }
 
-async function renderizarSelectCidadesFornecedor(id_estado) {
-  const el = document.getElementById('cidadeFornecedor');
-  if (!el) return;
-  if (!id_estado) { el.innerHTML = '<option value="">Selecione a cidade</option>'; return; }
-  try {
-    const cidades = await fetchJson(`${API_BASE_URL}/api/cidades?id_estado=${encodeURIComponent(id_estado)}`);
-    el.innerHTML = '<option value="">Selecione a cidade</option>' +
-      cidades.map((c) => `<option value="${c.id_cidade}">${escapeHtml(c.cidade || '')}</option>`).join('');
-  } catch { el.innerHTML = '<option value="">Erro ao carregar cidades</option>'; }
-}
-function fecharModalCadastroFornecedor() {
-  document.getElementById('modalCadastroFornecedor').style.display = 'none';
-  document.getElementById('modalCadastroFornecedor').querySelector('form').reset();
+function fecharModalCadastroFornecedor(force = false) {
+  return fecharModalFormulario('modalCadastroFornecedor', { force });
 }
 function _atualizarResumoFornecedores() {
   const lista  = appState.fornecedores || [];
@@ -2075,6 +2465,7 @@ function abrirModalNovaVenda() {
   _popularSelectCondicoesPagamento('condicaoPagamentoVenda');
   resetItensVenda();
   document.getElementById('modalNovaVenda').style.display = 'flex';
+  marcarModalComoLimpo('modalNovaVenda');
 }
 
 async function _popularSelectCondicoesPagamento(selectId) {
@@ -2090,11 +2481,234 @@ async function _popularSelectCondicoesPagamento(selectId) {
       ).join('');
   } catch (e) { console.error('Erro ao carregar condições de pagamento:', e); }
 }
-function fecharModalNovaVenda() {
-  document.getElementById('modalNovaVenda').style.display = 'none';
-  const form = document.querySelector('#modalNovaVenda form');
-  if (form) form.reset();
-  resetItensVenda();
+
+// ─── CONDIÇÕES DE PAGAMENTO ─────────────────────────────────────────────────────
+
+async function carregarFormasPagamento() {
+  try {
+    appState.formasPagamento = await fetchJson(`${API_BASE_URL}/api/formas-pagamento`);
+  } catch (e) { console.error('Erro ao carregar formas de pagamento:', e); appState.formasPagamento = appState.formasPagamento || []; }
+}
+
+async function carregarCondicoesPagamento() {
+  try {
+    appState.condicoesPagamento = await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento`);
+  } catch (e) { console.error('Erro ao carregar condições de pagamento:', e); appState.condicoesPagamento = appState.condicoesPagamento || []; }
+  renderizarCondicoesPagamentoTabela();
+}
+
+function renderizarCondicoesPagamentoTabela() {
+  const tbody = document.getElementById('condicoesPagamentoBody');
+  if (!tbody) return;
+  const lista = appState.condicoesPagamento || [];
+  const totalEl = document.getElementById('condPagTotalCount');
+  if (totalEl) totalEl.textContent = lista.length;
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma condição cadastrada</td></tr>'; return; }
+  tbody.innerHTML = lista.map((c) => `
+    <tr>
+      <td>${escapeHtml(c.condicao_pagamento)}</td>
+      <td>${parseInt(c.quantidade_parcelas || 1)}x</td>
+      <td>${parseFloat(c.juros || 0).toFixed(2)}%</td>
+      <td>${parseFloat(c.multa || 0).toFixed(2)}%</td>
+      <td>${parseFloat(c.desconto || 0).toFixed(2)}%</td>
+      <td><span class="status ${c.ativo ? 'success' : 'danger'}" style="font-size:.75rem">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarCondicaoPagamento(${c.id_condicao_pagamento})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirCondicaoPagamento(${c.id_condicao_pagamento})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+// Estado da lista de parcelas sendo editada no modal (array em memória — não lê direto
+// do DOM porque remover uma linha do meio precisaria reindexar todos os onclick/oninput).
+let _condPagParcelasState = [];
+let _condPagFormaPagamentoRowAlvo = null;
+
+async function abrirModalCadastroCondicaoPagamento() {
+  await (appState.formasPagamento?.length ? Promise.resolve() : carregarFormasPagamento());
+  document.getElementById('condPagId').value = '';
+  document.getElementById('tituloModalCondicaoPagamento').textContent = 'Nova Condição de Pagamento';
+  document.getElementById('condPagNome').value = '';
+  document.getElementById('condPagJuros').value = '';
+  document.getElementById('condPagMulta').value = '';
+  document.getElementById('condPagDesconto').value = '';
+  document.getElementById('condPagAtivo').value = '1';
+  _condPagParcelasState = [{ numero_parcela: 1, dias_vencimento: 0, percentual: 100, id_forma_pagamento: appState.formasPagamento[0]?.id_forma_pagamento || '' }];
+  renderizarParcelasCondicaoPagamento();
+  document.getElementById('modalCadastroCondicaoPagamento').style.display = 'flex';
+  marcarModalComoLimpo('modalCadastroCondicaoPagamento');
+}
+
+function fecharModalCadastroCondicaoPagamento(force = false) {
+  return fecharModalFormulario('modalCadastroCondicaoPagamento', { force });
+}
+
+async function editarCondicaoPagamento(id) {
+  await (appState.formasPagamento?.length ? Promise.resolve() : carregarFormasPagamento());
+  try {
+    const c = await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento/${id}`);
+    document.getElementById('condPagId').value = c.id_condicao_pagamento;
+    document.getElementById('tituloModalCondicaoPagamento').textContent = `Editar Condição — ${c.condicao_pagamento}`;
+    document.getElementById('condPagNome').value = c.condicao_pagamento || '';
+    document.getElementById('condPagJuros').value = c.juros || '';
+    document.getElementById('condPagMulta').value = c.multa || '';
+    document.getElementById('condPagDesconto').value = c.desconto || '';
+    document.getElementById('condPagAtivo').value = c.ativo ? '1' : '0';
+    _condPagParcelasState = (c.parcelas || []).map((p) => ({
+      numero_parcela: p.numero_parcela, dias_vencimento: p.dias_vencimento, percentual: p.percentual, id_forma_pagamento: p.id_forma_pagamento,
+    }));
+    if (!_condPagParcelasState.length) {
+      _condPagParcelasState = [{ numero_parcela: 1, dias_vencimento: 0, percentual: 100, id_forma_pagamento: appState.formasPagamento[0]?.id_forma_pagamento || '' }];
+    }
+    renderizarParcelasCondicaoPagamento();
+    document.getElementById('modalCadastroCondicaoPagamento').style.display = 'flex';
+    marcarModalComoLimpo('modalCadastroCondicaoPagamento');
+  } catch (err) { showToast(err.message || 'Erro ao carregar condição de pagamento', 'error'); }
+}
+
+function renderizarParcelasCondicaoPagamento() {
+  const el = document.getElementById('condPagParcelasLista');
+  if (!el) return;
+  const formaOptsHtml = (appState.formasPagamento || []).map((f) =>
+    `<option value="${f.id_forma_pagamento}">${escapeHtml(f.forma_pagamento)}</option>`
+  ).join('');
+  el.innerHTML = _condPagParcelasState.map((p, i) => `
+    <div class="cf-row" style="align-items:flex-end">
+      <div class="cf-field cf-w-xs"><label>Nº</label>
+        <input type="text" value="${i + 1}" readonly tabindex="-1" /></div>
+      <div class="cf-field cf-w-sm"><label>Dias venc.:</label>
+        <input type="number" min="0" value="${p.dias_vencimento ?? 0}" oninput="_condPagParcelasState[${i}].dias_vencimento = parseInt(this.value||'0')" /></div>
+      <div class="cf-field cf-w-sm"><label>Percentual (%):</label>
+        <input type="number" min="0" max="100" step="0.01" value="${p.percentual ?? ''}" oninput="_condPagParcelasState[${i}].percentual = this.value; atualizarSomaPercentuaisCondicao();" /></div>
+      <div class="cf-field cf-w-lg"><label>Forma de Pagamento:</label>
+        <div class="cf-lupa-group">
+          <select onchange="_condPagParcelasState[${i}].id_forma_pagamento = parseInt(this.value||'0')">
+            <option value="">Selecionar</option>${formaOptsHtml}
+          </select>
+          <button type="button" class="cf-lupa-btn" onclick="abrirModalCadastroFormaPagamento(${i})" title="Nova forma de pagamento">+</button>
+        </div>
+      </div>
+      <div class="cf-field cf-w-xs">
+        <button type="button" class="btn-icon btn-danger-icon" onclick="removerParcelaCondicaoPagamento(${i})" title="Remover parcela" ${_condPagParcelasState.length <= 1 ? 'disabled' : ''}>🗑</button>
+      </div>
+    </div>`).join('');
+  el.querySelectorAll('.cf-row').forEach((row, i) => {
+    const sel = row.querySelector('select');
+    if (sel && _condPagParcelasState[i].id_forma_pagamento) sel.value = String(_condPagParcelasState[i].id_forma_pagamento);
+  });
+  atualizarSomaPercentuaisCondicao();
+}
+
+function adicionarParcelaCondicaoPagamento() {
+  const somaAtual = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
+  const restante = Math.max(0, 100 - somaAtual);
+  _condPagParcelasState.push({
+    numero_parcela: _condPagParcelasState.length + 1,
+    dias_vencimento: 30 * _condPagParcelasState.length,
+    percentual: restante || 0,
+    id_forma_pagamento: appState.formasPagamento?.[0]?.id_forma_pagamento || '',
+  });
+  renderizarParcelasCondicaoPagamento();
+}
+
+function removerParcelaCondicaoPagamento(index) {
+  if (_condPagParcelasState.length <= 1) return;
+  _condPagParcelasState.splice(index, 1);
+  renderizarParcelasCondicaoPagamento();
+}
+
+function atualizarSomaPercentuaisCondicao() {
+  const el = document.getElementById('condPagSomaPercentual');
+  if (!el) return;
+  const soma = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
+  el.textContent = `${soma.toFixed(2)}%`;
+  el.style.color = Math.abs(soma - 100) > 0.05 ? 'var(--danger)' : 'var(--success)';
+}
+
+async function salvarCondicaoPagamento(event) {
+  event.preventDefault();
+  const id = document.getElementById('condPagId').value;
+  const nome = document.getElementById('condPagNome').value;
+  if (!nome) { showToast('Informe o nome da condição', 'error'); return; }
+  if (!_condPagParcelasState.length) { showToast('Adicione ao menos uma parcela', 'error'); return; }
+  for (const p of _condPagParcelasState) {
+    if (!p.id_forma_pagamento) { showToast('Selecione a forma de pagamento em todas as parcelas', 'error'); return; }
+  }
+  const soma = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
+  if (Math.abs(soma - 100) > 0.05) { showToast(`A soma dos percentuais precisa ser 100% (está em ${soma.toFixed(2)}%)`, 'error'); return; }
+
+  const dados = {
+    condicao_pagamento: nome,
+    juros: parseFloat(document.getElementById('condPagJuros').value || '0') || 0,
+    multa: parseFloat(document.getElementById('condPagMulta').value || '0') || 0,
+    desconto: parseFloat(document.getElementById('condPagDesconto').value || '0') || 0,
+    ativo: document.getElementById('condPagAtivo').value === '1',
+    parcelas: _condPagParcelasState.map((p) => ({
+      id_forma_pagamento: parseInt(p.id_forma_pagamento),
+      dias_vencimento: parseInt(p.dias_vencimento || 0),
+      percentual: parseFloat(p.percentual),
+    })),
+  };
+
+  await withLoading(event, async () => {
+    try {
+      if (id) {
+        await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento/${id}`, { method: 'PUT', body: JSON.stringify(dados) });
+        showToast('Condição de pagamento atualizada!');
+      } else {
+        await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento`, { method: 'POST', body: JSON.stringify(dados) });
+        showToast('Condição de pagamento cadastrada com sucesso!');
+      }
+      fecharModalCadastroCondicaoPagamento(true);
+      await carregarCondicoesPagamento();
+    } catch (err) { showToast(err.message || 'Erro ao salvar condição de pagamento', 'error'); }
+  });
+}
+
+async function excluirCondicaoPagamento(id) {
+  const c = (appState.condicoesPagamento || []).find((x) => x.id_condicao_pagamento === id);
+  if (!(await confirmarAcao(`Excluir condição "${c ? c.condicao_pagamento : id}"? Vendas e pedidos que já usam essa condição não são afetados.`, 'Excluir Condição de Pagamento'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento/${id}`, { method: 'DELETE' });
+    showToast('Condição de pagamento removida!');
+    await carregarCondicoesPagamento();
+  } catch (err) { showToast(err.message || 'Erro ao remover condição de pagamento', 'error'); }
+}
+
+// ── Modal rápido: nova forma de pagamento, aberto a partir de uma linha de parcela ──
+function abrirModalCadastroFormaPagamento(rowIndex) {
+  _condPagFormaPagamentoRowAlvo = rowIndex;
+  document.getElementById('formaPagamentoNome').value = '';
+  document.getElementById('modalCadastroFormaPagamento').style.display = 'flex';
+  marcarModalComoLimpo('modalCadastroFormaPagamento');
+}
+function fecharModalCadastroFormaPagamento(force = false) {
+  return fecharModalFormulario('modalCadastroFormaPagamento', { force });
+}
+async function cadastrarFormaPagamentoRapido(event) {
+  event.preventDefault();
+  const nome = document.getElementById('formaPagamentoNome').value;
+  if (!nome) { showToast('Informe o nome da forma de pagamento', 'error'); return; }
+  await withLoading(event, async () => {
+    try {
+      const nova = await fetchJson(`${API_BASE_URL}/api/formas-pagamento`, { method: 'POST', body: JSON.stringify({ forma_pagamento: nome, ativo: true }) });
+      showToast('Forma de pagamento cadastrada!');
+      await carregarFormasPagamento();
+      fecharModalCadastroFormaPagamento(true);
+      if (_condPagFormaPagamentoRowAlvo !== null && _condPagParcelasState[_condPagFormaPagamentoRowAlvo]) {
+        _condPagParcelasState[_condPagFormaPagamentoRowAlvo].id_forma_pagamento = nova.id_forma_pagamento;
+      }
+      _condPagFormaPagamentoRowAlvo = null;
+      renderizarParcelasCondicaoPagamento();
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar forma de pagamento', 'error'); }
+  });
+}
+
+function fecharModalNovaVenda(force = false) {
+  return fecharModalFormulario('modalNovaVenda', {
+    force,
+    afterReset: resetItensVenda,
+  });
 }
 function _atualizarResumoVendas() {
   const lista  = appState.vendas || [];
@@ -2118,10 +2732,10 @@ function abrirModalAjusteEstoque() {
       `<option value="${p.id_produto}">${escapeHtml(p.produto)} (${parseFloat(p.saldo_atual||0)} un.)</option>`
     ).join('');
   document.getElementById('modalAjusteEstoque').style.display = 'flex';
+  marcarModalComoLimpo('modalAjusteEstoque');
 }
-function fecharModalAjusteEstoque() {
-  document.getElementById('modalAjusteEstoque').style.display = 'none';
-  document.getElementById('modalAjusteEstoque').querySelector('form').reset();
+function fecharModalAjusteEstoque(force = false) {
+  return fecharModalFormulario('modalAjusteEstoque', { force });
 }
 function _atualizarResumoEstoque() {
   const lista  = appState.produtos || [];
@@ -2153,7 +2767,7 @@ async function cadastrarAjusteEstoque(event) {
         body: JSON.stringify({ id_produto, quantidade, tipo_movimento, custo_unitario }),
       });
       showToast('Ajuste de estoque registrado!');
-      fecharModalAjusteEstoque();
+      fecharModalAjusteEstoque(true);
       await carregarProdutos();
       renderizarEstoque();
       renderizarProdutosTabela();
@@ -2162,7 +2776,517 @@ async function cadastrarAjusteEstoque(event) {
   });
 }
 
+// ─── LOCALIDADES (Países / Estados / Cidades) ──────────────────────────────────
+
+async function carregarLocalidades() {
+  try {
+    const [paises, estados, cidades] = await Promise.all([
+      fetchJson(`${API_BASE_URL}/api/paises`),
+      fetchJson(`${API_BASE_URL}/api/estados`),
+      fetchJson(`${API_BASE_URL}/api/cidades`),
+    ]);
+    appState.paises = paises; appState.estados = estados; appState.cidades = cidades;
+    _auxiliaresCarregados = true;
+  } catch (e) { console.error('Erro ao carregar localidades:', e); }
+  renderizarPaisesTabela();
+  renderizarEstadosTabela();
+  renderizarCidadesTabela();
+  _atualizarResumoLocalidades();
+}
+
+function _atualizarResumoLocalidades() {
+  const pEl = document.getElementById('paisesTotalCount');
+  const eEl = document.getElementById('estadosTotalCount');
+  const cEl = document.getElementById('cidadesTotalCount');
+  if (pEl) pEl.textContent = (appState.paises || []).length;
+  if (eEl) eEl.textContent = (appState.estados || []).length;
+  if (cEl) cEl.textContent = (appState.cidades || []).length;
+}
+
+function getPaisNome(id_pais) {
+  const p = (appState.paises || []).find((x) => String(x.id_pais) === String(id_pais));
+  return p ? p.pais : '—';
+}
+
+function getEstadoNome(id_estado) {
+  const e = (appState.estados || []).find((x) => String(x.id_estado) === String(id_estado));
+  return e ? (e.estado || e.uf) : '—';
+}
+
+function getEstadoUf(id_estado) {
+  const e = (appState.estados || []).find((x) => String(x.id_estado) === String(id_estado));
+  return e ? (e.uf || '') : '';
+}
+
+// ─── BUSCA EM CASCATA (Cidade → Estado → País) ─────────────────────────────────
+// Pilhas (não um único slot) porque a busca pode se aninhar até 3 níveis — ex.: dentro
+// do form de Cliente, abrir Busca Cidade → "+ Nova Cidade" → dentro do cadastro de cidade,
+// abrir Busca Estado → "+ Novo Estado" → dentro do cadastro de estado, abrir Busca País.
+// Um único slot seria sobrescrito a cada nível; a pilha preserva o callback de cada nível
+// para que, ao cadastrar o País, o Estado receba o valor, e ao cadastrar o Estado, a
+// Cidade receba o valor, e ao cadastrar a Cidade, o form original (Cliente/Fornecedor/
+// Colaborador/Editar) receba o valor.
+let _localidadePickerStack = [];  // itens: { tipo:'cidade'|'estado'|'pais', onSelect(obj) }
+let _localidadeVoltarStack = [];  // ids dos modais de busca a reabrir se o cadastro aninhado for cancelado
+
+async function abrirBuscaCidade(onSelect) {
+  await (appState.cidades?.length ? Promise.resolve() : carregarAuxiliares());
+  _localidadePickerStack.push({ tipo: 'cidade', onSelect });
+  const input = document.getElementById('buscaCidadePickerInput');
+  if (input) input.value = '';
+  renderizarListaBuscaCidade('');
+  document.getElementById('modalBuscaCidade').style.display = 'flex';
+}
+function fecharModalBuscaCidade() {
+  document.getElementById('modalBuscaCidade').style.display = 'none';
+  _localidadePickerStack.pop();
+}
+function renderizarListaBuscaCidade(termo) {
+  const el = document.getElementById('listaBuscaCidadePicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.cidades || []).filter((c) => {
+    if (!t) return true;
+    const estado = (appState.estados || []).find((e) => String(e.id_estado) === String(c.id_estado));
+    const texto = `${c.cidade || ''} ${estado?.uf || ''} ${estado?.estado || ''}`.toLowerCase();
+    return texto.includes(t);
+  }).slice(0, 100);
+  el.innerHTML = lista.length ? lista.map((c) => {
+    const estado = (appState.estados || []).find((e) => String(e.id_estado) === String(c.id_estado));
+    const pais = estado ? getPaisNome(estado.id_pais) : '';
+    return `<div class="lupa-picker-item" onclick="selecionarCidadePicker(${c.id_cidade})">
+      <span class="lupa-picker-item-nome">${escapeHtml(c.cidade)}</span>
+      <span class="lupa-picker-item-sub">${escapeHtml(estado?.uf || '—')} · ${escapeHtml(pais)}</span>
+    </div>`;
+  }).join('') : '<div class="lupa-picker-empty">Nenhuma cidade encontrada. Use "+ Nova Cidade" para cadastrar.</div>';
+}
+function selecionarCidadePicker(id_cidade) {
+  const c = (appState.cidades || []).find((x) => String(x.id_cidade) === String(id_cidade));
+  if (!c) return;
+  document.getElementById('modalBuscaCidade').style.display = 'none';
+  const frame = _localidadePickerStack.pop();
+  frame?.onSelect?.(c);
+}
+async function novaCidadeDoPicker() {
+  document.getElementById('modalBuscaCidade').style.display = 'none';
+  _localidadeVoltarStack.push('modalBuscaCidade');
+  await abrirModalCadastroCidade();
+}
+
+async function abrirBuscaEstado(onSelect) {
+  await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
+  _localidadePickerStack.push({ tipo: 'estado', onSelect });
+  const input = document.getElementById('buscaEstadoPickerInput');
+  if (input) input.value = '';
+  renderizarListaBuscaEstado('');
+  document.getElementById('modalBuscaEstado').style.display = 'flex';
+}
+function fecharModalBuscaEstado() {
+  document.getElementById('modalBuscaEstado').style.display = 'none';
+  _localidadePickerStack.pop();
+}
+function renderizarListaBuscaEstado(termo) {
+  const el = document.getElementById('listaBuscaEstadoPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.estados || []).filter((e) => {
+    if (!t) return true;
+    const texto = `${e.estado || ''} ${e.uf || ''} ${getPaisNome(e.id_pais)}`.toLowerCase();
+    return texto.includes(t);
+  }).slice(0, 100);
+  el.innerHTML = lista.length ? lista.map((e) => `
+    <div class="lupa-picker-item" onclick="selecionarEstadoPicker(${e.id_estado})">
+      <span class="lupa-picker-item-nome">${escapeHtml(e.estado || e.uf)} (${escapeHtml(e.uf || '—')})</span>
+      <span class="lupa-picker-item-sub">${escapeHtml(getPaisNome(e.id_pais))}</span>
+    </div>`).join('') : '<div class="lupa-picker-empty">Nenhum estado encontrado. Use "+ Novo Estado" para cadastrar.</div>';
+}
+function selecionarEstadoPicker(id_estado) {
+  const e = (appState.estados || []).find((x) => String(x.id_estado) === String(id_estado));
+  if (!e) return;
+  document.getElementById('modalBuscaEstado').style.display = 'none';
+  const frame = _localidadePickerStack.pop();
+  frame?.onSelect?.(e);
+}
+async function novoEstadoDoPicker() {
+  document.getElementById('modalBuscaEstado').style.display = 'none';
+  _localidadeVoltarStack.push('modalBuscaEstado');
+  await abrirModalCadastroEstado();
+}
+
+async function abrirBuscaPais(onSelect) {
+  await (appState.paises?.length ? Promise.resolve() : carregarAuxiliares());
+  _localidadePickerStack.push({ tipo: 'pais', onSelect });
+  const input = document.getElementById('buscaPaisPickerInput');
+  if (input) input.value = '';
+  renderizarListaBuscaPais('');
+  document.getElementById('modalBuscaPais').style.display = 'flex';
+}
+function fecharModalBuscaPais() {
+  document.getElementById('modalBuscaPais').style.display = 'none';
+  _localidadePickerStack.pop();
+}
+function renderizarListaBuscaPais(termo) {
+  const el = document.getElementById('listaBuscaPaisPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.paises || []).filter((p) => {
+    if (!t) return true;
+    return `${p.pais || ''} ${p.sigla || ''}`.toLowerCase().includes(t);
+  }).slice(0, 100);
+  el.innerHTML = lista.length ? lista.map((p) => `
+    <div class="lupa-picker-item" onclick="selecionarPaisPicker(${p.id_pais})">
+      <span class="lupa-picker-item-nome">${escapeHtml(p.pais)}</span>
+      <span class="lupa-picker-item-sub">${escapeHtml(p.sigla || '—')}</span>
+    </div>`).join('') : '<div class="lupa-picker-empty">Nenhum país encontrado. Use "+ Novo País" para cadastrar.</div>';
+}
+function selecionarPaisPicker(id_pais) {
+  const p = (appState.paises || []).find((x) => String(x.id_pais) === String(id_pais));
+  if (!p) return;
+  document.getElementById('modalBuscaPais').style.display = 'none';
+  const frame = _localidadePickerStack.pop();
+  frame?.onSelect?.(p);
+}
+async function novoPaisDoPicker() {
+  document.getElementById('modalBuscaPais').style.display = 'none';
+  _localidadeVoltarStack.push('modalBuscaPais');
+  await abrirModalCadastroPais();
+}
+
+// Callbacks usados dentro dos modais de cadastro aninhados (Estado→País, Cidade→Estado)
+function selecionarPaisParaEstado(p) {
+  document.getElementById('estadoPais').value = p.id_pais;
+  document.getElementById('estadoPaisNome').value = p.pais;
+}
+function selecionarEstadoParaCidade(e) {
+  document.getElementById('cidadeEstado').value = e.id_estado;
+  document.getElementById('cidadeEstadoNome').value = `${e.estado || e.uf} (${e.uf || '—'})`;
+}
+
+// Callbacks usados nos modais "Novo Cadastro" de Cliente/Fornecedor/Colaborador
+function selecionarCidadeParaCliente(c) {
+  document.getElementById('cidadeCliente').value = c.id_cidade;
+  document.getElementById('cidadeCliente_nome').value = c.cidade;
+  document.getElementById('estadoCliente').value = getEstadoUf(c.id_estado);
+  atualizarCodIbgeCliente(c.id_cidade);
+}
+function selecionarCidadeParaFornecedor(c) {
+  document.getElementById('cidadeFornecedor').value = c.id_cidade;
+  document.getElementById('cidadeFornecedor_nome').value = c.cidade;
+  document.getElementById('estadoFornecedor').value = getEstadoUf(c.id_estado);
+}
+function selecionarCidadeParaColab(c) {
+  document.getElementById('cidadeColab').value = c.id_cidade;
+  document.getElementById('cidadeColab_nome').value = c.cidade;
+  document.getElementById('estadoColab').value = getEstadoUf(c.id_estado);
+}
+
+// Callback genérico usado pelos popups de "Editar" (prefixos ec_/ef_/ef2_)
+function selecionarCidadeGenerico(prefix, c) {
+  document.getElementById(`${prefix}cidade`).value = c.id_cidade;
+  document.getElementById(`${prefix}cidade_nome`).value = c.cidade;
+  document.getElementById(`${prefix}estado`).value = getEstadoUf(c.id_estado);
+}
+
+function renderizarPaisesTabela() {
+  const tbody = document.getElementById('paisesBody');
+  if (!tbody) return;
+  const lista = appState.paises || [];
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum país cadastrado</td></tr>'; return; }
+  tbody.innerHTML = lista.map((p) => `
+    <tr>
+      <td>${escapeHtml(p.pais)}</td>
+      <td>${escapeHtml(p.sigla || '—')}</td>
+      <td>${escapeHtml(p.ddi || '—')}</td>
+      <td>${escapeHtml(p.moeda || '—')}</td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarPais(${p.id_pais})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirPais(${p.id_pais})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+function renderizarEstadosTabela() {
+  const tbody = document.getElementById('estadosBody');
+  if (!tbody) return;
+  const lista = appState.estados || [];
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty">Nenhum estado cadastrado</td></tr>'; return; }
+  tbody.innerHTML = lista.map((e) => `
+    <tr>
+      <td>${escapeHtml(e.estado)}</td>
+      <td>${escapeHtml(e.uf || '—')}</td>
+      <td>${escapeHtml(getPaisNome(e.id_pais))}</td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarEstado(${e.id_estado})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirEstado(${e.id_estado})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+function renderizarCidadesTabela() {
+  const tbody = document.getElementById('cidadesBody');
+  if (!tbody) return;
+  const lista = appState.cidades || [];
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhuma cidade cadastrada</td></tr>'; return; }
+  tbody.innerHTML = lista.map((c) => `
+    <tr>
+      <td>${escapeHtml(c.cidade)}</td>
+      <td>${escapeHtml(getEstadoNome(c.id_estado))}</td>
+      <td>${escapeHtml(c.codigo_ibge || '—')}</td>
+      <td>${escapeHtml(c.ddd || '—')}</td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarCidade(${c.id_cidade})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirCidade(${c.id_cidade})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+// ── PAÍS ─────────────────────────────────────────────────────────────────────
+async function abrirModalCadastroPais() {
+  document.getElementById('modalCadastroPais').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroPais');
+}
+function fecharModalCadastroPais(force = false) {
+  return fecharModalFormulario('modalCadastroPais', { force, afterReset: () => {
+    if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaPais') {
+      _localidadeVoltarStack.pop();
+      document.getElementById('modalBuscaPais').style.display = 'flex';
+    }
+  }});
+}
+async function cadastrarPais(event) {
+  event.preventDefault();
+  await withLoading(event, async () => {
+    const dados = {
+      pais:          document.getElementById('paisNome').value,
+      sigla:         document.getElementById('paisSigla').value.toUpperCase(),
+      ddi:           document.getElementById('paisDdi').value || null,
+      moeda:         document.getElementById('paisMoeda').value || null,
+      nacionalidade: document.getElementById('paisNacionalidade').value || null,
+      codigo_ibge:   parseInt(document.getElementById('paisCodigoIbge').value || '0') || null,
+    };
+    try {
+      const novo = await fetchJson(`${API_BASE_URL}/api/paises`, { method: 'POST', body: JSON.stringify(dados) });
+      showToast('País cadastrado com sucesso!');
+      await carregarLocalidades();
+      await fecharModalFormulario('modalCadastroPais', { force: true });
+      if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaPais') _localidadeVoltarStack.pop();
+      if (_localidadePickerStack[_localidadePickerStack.length - 1]?.tipo === 'pais') {
+        const frame = _localidadePickerStack.pop();
+        const criado = (appState.paises || []).find((p) => p.id_pais === novo.id_pais);
+        if (criado) frame.onSelect?.(criado);
+      }
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar país', 'error'); }
+  });
+}
+async function excluirPais(id_pais) {
+  const p = (appState.paises || []).find((x) => x.id_pais === id_pais);
+  if (!(await confirmarAcao(`Excluir país "${p ? p.pais : id_pais}"? Estados vinculados impedem a exclusão.`, 'Excluir País'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/paises/${id_pais}`, { method: 'DELETE' });
+    showToast('País removido!');
+    await carregarLocalidades();
+  } catch (err) { showToast(err.message || 'Erro ao remover país', 'error'); }
+}
+function editarPais(id_pais) {
+  const p = (appState.paises || []).find((x) => x.id_pais === id_pais);
+  if (!p) return;
+  const campos = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="field" style="grid-column:1/-1">${campoEdit('País', 'ep_pais', p.pais||'', 'text', 'required')}</div>
+      ${campoEdit('Sigla', 'ep_sigla', p.sigla||'')}
+      ${campoEdit('DDI', 'ep_ddi', p.ddi||'')}
+      ${campoEdit('Moeda', 'ep_moeda', p.moeda||'')}
+      ${campoEdit('Nacionalidade', 'ep_nacionalidade', p.nacionalidade||'')}
+      ${campoEdit('Cód. IBGE', 'ep_ibge', p.codigo_ibge||'', 'number')}
+    </div>`;
+  abrirModalEdicao(`Editar País — ${p.pais}`, campos, async () => {
+    const dados = {
+      pais:          document.getElementById('ep_pais').value,
+      sigla:         document.getElementById('ep_sigla').value.toUpperCase(),
+      ddi:           document.getElementById('ep_ddi').value || null,
+      moeda:         document.getElementById('ep_moeda').value || null,
+      nacionalidade: document.getElementById('ep_nacionalidade').value || null,
+      codigo_ibge:   parseInt(document.getElementById('ep_ibge').value || '0') || null,
+    };
+    await fetchJson(`${API_BASE_URL}/api/paises/${id_pais}`, { method: 'PUT', body: JSON.stringify(dados) });
+    showToast('País atualizado!');
+    await carregarLocalidades();
+  });
+}
+
+// ── ESTADO ───────────────────────────────────────────────────────────────────
+async function abrirModalCadastroEstado() {
+  await (appState.paises?.length ? Promise.resolve() : carregarAuxiliares());
+  document.getElementById('estadoPais').value = '';
+  const nomeEl = document.getElementById('estadoPaisNome');
+  if (nomeEl) nomeEl.value = '';
+  document.getElementById('modalCadastroEstado').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroEstado');
+}
+function fecharModalCadastroEstado(force = false) {
+  return fecharModalFormulario('modalCadastroEstado', { force, afterReset: () => {
+    if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaEstado') {
+      _localidadeVoltarStack.pop();
+      document.getElementById('modalBuscaEstado').style.display = 'flex';
+    }
+  }});
+}
+async function cadastrarEstado(event) {
+  event.preventDefault();
+  const id_pais = parseInt(document.getElementById('estadoPais').value || '0');
+  if (!id_pais) { showToast('Selecione um país', 'error'); return; }
+  await withLoading(event, async () => {
+    const dados = {
+      estado:      document.getElementById('estadoNome').value,
+      uf:          document.getElementById('estadoUf').value.toUpperCase(),
+      codigo_ibge: document.getElementById('estadoCodigoIbge').value || null,
+      id_pais,
+    };
+    try {
+      const novo = await fetchJson(`${API_BASE_URL}/api/estados`, { method: 'POST', body: JSON.stringify(dados) });
+      showToast('Estado cadastrado com sucesso!');
+      await carregarLocalidades();
+      await fecharModalFormulario('modalCadastroEstado', { force: true });
+      if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaEstado') _localidadeVoltarStack.pop();
+      if (_localidadePickerStack[_localidadePickerStack.length - 1]?.tipo === 'estado') {
+        const frame = _localidadePickerStack.pop();
+        const criado = (appState.estados || []).find((e) => e.id_estado === novo.id_estado);
+        if (criado) frame.onSelect?.(criado);
+      }
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar estado', 'error'); }
+  });
+}
+async function excluirEstado(id_estado) {
+  const e = (appState.estados || []).find((x) => x.id_estado === id_estado);
+  if (!(await confirmarAcao(`Excluir estado "${e ? e.estado : id_estado}"? Cidades vinculadas impedem a exclusão.`, 'Excluir Estado'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/estados/${id_estado}`, { method: 'DELETE' });
+    showToast('Estado removido!');
+    await carregarLocalidades();
+  } catch (err) { showToast(err.message || 'Erro ao remover estado', 'error'); }
+}
+function editarEstado(id_estado) {
+  const e = (appState.estados || []).find((x) => x.id_estado === id_estado);
+  if (!e) return;
+  const paisOptsHtml = (appState.paises || []).map((p) =>
+    `<option value="${p.id_pais}" ${String(p.id_pais)===String(e.id_pais)?'selected':''}>${escapeHtml(p.pais)}</option>`
+  ).join('');
+  const campos = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="field" style="grid-column:1/-1">${campoEdit('Estado', 'ee_estado', e.estado||'', 'text', 'required')}</div>
+      ${campoEdit('UF', 'ee_uf', e.uf||'')}
+      ${campoEdit('Cód. IBGE', 'ee_ibge', e.codigo_ibge||'')}
+      <div class="field"><label>País</label><select id="ee_pais">${paisOptsHtml}</select></div>
+    </div>`;
+  abrirModalEdicao(`Editar Estado — ${e.estado}`, campos, async () => {
+    const dados = {
+      estado:      document.getElementById('ee_estado').value,
+      uf:          document.getElementById('ee_uf').value.toUpperCase(),
+      codigo_ibge: document.getElementById('ee_ibge').value || null,
+      id_pais:     parseInt(document.getElementById('ee_pais').value || '0') || null,
+    };
+    await fetchJson(`${API_BASE_URL}/api/estados/${id_estado}`, { method: 'PUT', body: JSON.stringify(dados) });
+    showToast('Estado atualizado!');
+    await carregarLocalidades();
+  });
+}
+
+// ── CIDADE ───────────────────────────────────────────────────────────────────
+async function abrirModalCadastroCidade() {
+  await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
+  document.getElementById('cidadeEstado').value = '';
+  const nomeEl = document.getElementById('cidadeEstadoNome');
+  if (nomeEl) nomeEl.value = '';
+  document.getElementById('modalCadastroCidade').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroCidade');
+}
+function fecharModalCadastroCidade(force = false) {
+  return fecharModalFormulario('modalCadastroCidade', { force, afterReset: () => {
+    if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaCidade') {
+      _localidadeVoltarStack.pop();
+      document.getElementById('modalBuscaCidade').style.display = 'flex';
+    }
+  }});
+}
+async function cadastrarCidade(event) {
+  event.preventDefault();
+  const id_estado = parseInt(document.getElementById('cidadeEstado').value || '0');
+  if (!id_estado) { showToast('Selecione um estado', 'error'); return; }
+  await withLoading(event, async () => {
+    const dados = {
+      cidade:      document.getElementById('cidadeNome').value,
+      codigo_ibge: document.getElementById('cidadeCodigoIbge').value || null,
+      ddd:         document.getElementById('cidadeDdd').value || null,
+      id_estado,
+    };
+    try {
+      const nova = await fetchJson(`${API_BASE_URL}/api/cidades`, { method: 'POST', body: JSON.stringify(dados) });
+      showToast('Cidade cadastrada com sucesso!');
+      await carregarLocalidades();
+      await fecharModalFormulario('modalCadastroCidade', { force: true });
+      if (_localidadeVoltarStack[_localidadeVoltarStack.length - 1] === 'modalBuscaCidade') _localidadeVoltarStack.pop();
+      if (_localidadePickerStack[_localidadePickerStack.length - 1]?.tipo === 'cidade') {
+        const frame = _localidadePickerStack.pop();
+        const criada = (appState.cidades || []).find((c) => c.id_cidade === nova.id_cidade);
+        if (criada) frame.onSelect?.(criada);
+      }
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar cidade', 'error'); }
+  });
+}
+async function excluirCidade(id_cidade) {
+  const c = (appState.cidades || []).find((x) => x.id_cidade === id_cidade);
+  if (!(await confirmarAcao(`Excluir cidade "${c ? c.cidade : id_cidade}"?`, 'Excluir Cidade'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/cidades/${id_cidade}`, { method: 'DELETE' });
+    showToast('Cidade removida!');
+    await carregarLocalidades();
+  } catch (err) { showToast(err.message || 'Erro ao remover cidade', 'error'); }
+}
+function editarCidade(id_cidade) {
+  const c = (appState.cidades || []).find((x) => x.id_cidade === id_cidade);
+  if (!c) return;
+  const estadoOptsHtml = (appState.estados || []).map((e) =>
+    `<option value="${e.id_estado}" ${String(e.id_estado)===String(c.id_estado)?'selected':''}>${escapeHtml(e.estado || e.uf || '')}</option>`
+  ).join('');
+  const campos = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="field" style="grid-column:1/-1">${campoEdit('Cidade', 'ecid_nome', c.cidade||'', 'text', 'required')}</div>
+      ${campoEdit('Cód. IBGE', 'ecid_ibge', c.codigo_ibge||'')}
+      ${campoEdit('DDD', 'ecid_ddd', c.ddd||'')}
+      <div class="field"><label>Estado</label><select id="ecid_estado">${estadoOptsHtml}</select></div>
+    </div>`;
+  abrirModalEdicao(`Editar Cidade — ${c.cidade}`, campos, async () => {
+    const dados = {
+      cidade:      document.getElementById('ecid_nome').value,
+      codigo_ibge: document.getElementById('ecid_ibge').value || null,
+      ddd:         document.getElementById('ecid_ddd').value || null,
+      id_estado:   parseInt(document.getElementById('ecid_estado').value || '0') || null,
+    };
+    await fetchJson(`${API_BASE_URL}/api/cidades/${id_cidade}`, { method: 'PUT', body: JSON.stringify(dados) });
+    showToast('Cidade atualizada!');
+    await carregarLocalidades();
+  });
+}
+
 // ─── MODAIS — COLABORADOR ──────────────────────────────────────────────────────
+
+// CNH não é obrigatória em geral — só passa a ser quando o cargo selecionado é Motorista.
+// prefixo: 'Colab' (form de Novo Colaborador, ids cnhColab/labelCnhColab) ou 'ef2_' (popup de
+// Editar Funcionário, ids ef2_cnh/ef2_cnh_label).
+function atualizarObrigatoriedadeCnh(id_cargo, prefixo) {
+  const cargo = (appState.cargos || []).find((c) => String(c.id_cargo) === String(id_cargo));
+  const exigeCnh = !!(cargo && /motorista/i.test(cargo.cargo));
+  const inputId = prefixo === 'Colab' ? 'cnhColab' : `${prefixo}cnh`;
+  const labelId = prefixo === 'Colab' ? 'labelCnhColab' : `${prefixo}cnh_label`;
+  const input = document.getElementById(inputId);
+  const label = document.getElementById(labelId);
+  if (!input || !label) return;
+  input.required = exigeCnh;
+  label.innerHTML = exigeCnh ? 'CNH: <span class="cf-req">*</span>' : 'CNH:';
+}
 
 async function abrirModalCadastroColaborador() {
   // Garante que estados e cargos estejam carregados antes de abrir
@@ -2175,18 +3299,18 @@ async function abrirModalCadastroColaborador() {
   if (selCargo) selCargo.innerHTML = '<option value="">Selecione um cargo</option>' +
     (appState.cargos || []).map((c) => `<option value="${c.id_cargo}">${escapeHtml(c.cargo)}</option>`).join('');
 
-  const selEstado = document.getElementById('estadoColab');
-  if (selEstado) selEstado.innerHTML = '<option value="">Selecione o estado</option>' +
-    (appState.estados || []).map((e) => `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`).join('');
-
-  const selCidade = document.getElementById('cidadeColab');
-  if (selCidade) selCidade.innerHTML = '<option value="">Selecione a cidade</option>';
+  document.getElementById('cidadeColab').value = '';
+  document.getElementById('cidadeColab_nome').value = '';
+  document.getElementById('estadoColab').value = '';
+  document.getElementById('cnhColab').value = '';
+  atualizarObrigatoriedadeCnh('', 'Colab');
 
   document.getElementById('modalCadastroColaborador').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('modalCadastroColaborador');
 }
-function fecharModalCadastroColaborador() {
-  document.getElementById('modalCadastroColaborador').style.display = 'none';
-  document.getElementById('modalCadastroColaborador').querySelector('form').reset();
+function fecharModalCadastroColaborador(force = false) {
+  return fecharModalFormulario('modalCadastroColaborador', { force });
 }
 function _atualizarResumoColaboradores() {
   const lista  = appState.funcionarios || [];
@@ -2229,7 +3353,10 @@ function renderizarSalesHistory() {
       <td>${escapeHtml(v.cliente||'—')}</td>
       <td>${formatCurrency(v.valor_total)}</td>
       <td><span class="status ${statusCls}" style="font-size:.75rem;padding:.2rem .5rem">${escapeHtml(v.status||'—')}</span></td>
-      <td><button class="btn-icon" onclick="mostrarDetalheVenda(${v.id_venda})" title="Ver itens">👁 Ver</button></td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="mostrarDetalheVenda(${v.id_venda})" title="Ver itens">👁 Ver</button>
+        ${v.status !== 'CANCELADA' ? `<button class="btn-icon btn-danger-icon" onclick="cancelarVenda(${v.id_venda})" title="Cancelar venda">✕ Cancelar</button>` : ''}
+      </td>
     </tr>`;
   }).join('');
   const pg = paginacao.vendas;
@@ -2238,6 +3365,17 @@ function renderizarSalesHistory() {
     () => mudarPaginaVendas(pg.page + 1)
   );
   _atualizarResumoVendas();
+}
+
+async function cancelarVenda(id_venda) {
+  if (!(await confirmarAcao(`Cancelar a venda #${id_venda}? O estoque dos itens será estornado e as parcelas em aberto serão canceladas.`, 'Cancelar Venda'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/cancelar`, { method: 'POST' });
+    showToast('Venda cancelada — estoque e parcelas estornados');
+    await carregarVendas();
+    renderizarSalesHistory();
+    await carregarProdutos();
+  } catch (err) { showToast(err.message || 'Erro ao cancelar venda', 'error'); }
 }
 
 async function salvarVenda(event) {
@@ -2281,7 +3419,7 @@ async function salvarVenda(event) {
         })
       });
       showToast(`Venda #${resultado.id_venda} registrada! ${itens.length} item(s).`);
-      fecharModalNovaVenda();
+      fecharModalNovaVenda(true);
       const [resumo] = await Promise.all([
         fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).catch(() => null),
         carregarProdutos(), carregarVendas()
@@ -2398,22 +3536,6 @@ function renderizarSelectFornecedores() {
     appState.fornecedores.map((f) => `<option value="${f.id_fornecedor}">${escapeHtml(f.fornecedor||f.nome_fantasia||String(f.id_fornecedor))}</option>`).join('');
 }
 
-function _preencherSelectCidades(selectId, lista) {
-  const el = document.getElementById(selectId);
-  if (!el) return;
-  el.innerHTML = '<option value="">Selecione uma cidade</option>' +
-    (lista || appState.cidades).map((c) => `<option value="${c.id_cidade}">${escapeHtml(c.cidade)}</option>`).join('');
-}
-
-function renderizarSelectCidades()         { _preencherSelectCidades('cidadeFornecedor'); }
-function renderizarSelectCidadesClientes() { _preencherSelectCidades('cidadeCliente');    }
-
-function getCidadeNome(id_cidade) {
-  if (!id_cidade) return '—';
-  const c = appState.cidades.find((x) => String(x.id_cidade) === String(id_cidade));
-  return c ? c.cidade : String(id_cidade);
-}
-
 // ─── MODAL DE EDIÇÃO ───────────────────────────────────────────────────────────
 
 function abrirModalEdicao(titulo, campos, onSalvar) {
@@ -2421,11 +3543,14 @@ function abrirModalEdicao(titulo, campos, onSalvar) {
   document.getElementById('editModalTitulo').textContent = titulo;
   document.getElementById('editModalCampos').innerHTML = campos;
   document.getElementById('editModalOverlay').style.display = 'flex';
+  aplicarMascarasCadastro();
+  marcarModalComoLimpo('editModalOverlay');
 }
 
-function fecharModalEdicao() {
-  document.getElementById('editModalOverlay').style.display = 'none';
-  editCtx = null;
+async function fecharModalEdicao(force = false) {
+  const fechado = await fecharModalFormulario('editModalOverlay', { reset: false, force });
+  if (fechado) editCtx = null;
+  return fechado;
 }
 
 async function salvarEdicao(event) {
@@ -2433,19 +3558,37 @@ async function salvarEdicao(event) {
   if (!editCtx) return;
   try {
     await editCtx.onSalvar();
-    fecharModalEdicao();
+    fecharModalEdicao(true);
   } catch (err) { showToast(err.message || 'Erro ao salvar', 'error'); }
 }
 
 function campoEdit(label, id, value, type = 'text', extra = '') {
-  return `<div class="field"><label>${escapeHtml(label)}</label>
+  const req = /\brequired\b/.test(extra) ? ' <span class="cf-req">*</span>' : '';
+  return `<div class="field"><label>${escapeHtml(label)}${req}</label>
     <input type="${type}" id="${id}" value="${escapeHtml(String(value ?? ''))}" ${extra} /></div>`;
 }
-function selectEdit(label, id, options, selected) {
+function selectEdit(label, id, options, selected, required = false, extra = '') {
   const opts = options.map(([v, l]) =>
     `<option value="${escapeHtml(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${escapeHtml(l)}</option>`
   ).join('');
-  return `<div class="field"><label>${escapeHtml(label)}</label><select id="${id}">${opts}</select></div>`;
+  const req = required ? ' <span class="cf-req">*</span>' : '';
+  return `<div class="field"><label>${escapeHtml(label)}${req}</label><select id="${id}" ${required ? 'required' : ''} ${extra}>${opts}</select></div>`;
+}
+// Campo Cidade (com lupa de busca) + UF (somente leitura) para os popups de Editar (ec_/ef_/ef2_).
+// cidadeAtual é o registro de appState.cidades já vinculado ao cadastro sendo editado (ou null).
+function campoLocalidadeEdit(prefix, cidadeAtual) {
+  const nomeCidade = cidadeAtual ? cidadeAtual.cidade : '';
+  const uf = cidadeAtual ? getEstadoUf(cidadeAtual.id_estado) : '';
+  return `
+    <div class="field"><label>Cidade</label>
+      <div class="cf-lupa-group">
+        <input type="text" id="${prefix}cidade_nome" value="${escapeHtml(nomeCidade)}" placeholder="Selecionar cidade..." readonly onclick="abrirBuscaCidade((c)=>selecionarCidadeGenerico('${prefix}',c))" />
+        <input type="hidden" id="${prefix}cidade" value="${cidadeAtual ? cidadeAtual.id_cidade : ''}" />
+        <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCidade((c)=>selecionarCidadeGenerico('${prefix}',c))" title="Buscar cidade">🔍</button>
+      </div>
+    </div>
+    <div class="field"><label>UF</label>
+      <input type="text" id="${prefix}estado" value="${escapeHtml(uf)}" readonly /></div>`;
 }
 
 function editarProduto(id_produto) {
@@ -2454,9 +3597,9 @@ function editarProduto(id_produto) {
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div style="grid-column:1/-1">${campoEdit('Descrição', 'ep_descProd', p.produto, 'text', 'required')}</div>
-      ${selectEdit('Unidade', 'ep_undProd', [['UN','Unidade'],['KG','Quilograma'],['CX','Caixa'],['LT','Litro'],['MT','Metro'],['PC','Peça']], p.unidade)}
-      ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number')}
-      ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number')}
+      ${selectEdit('Unidade', 'ep_undProd', [['UN','Unidade'],['KG','Quilograma'],['CX','Caixa'],['LT','Litro'],['MT','Metro'],['PC','Peça']], p.unidade, true)}
+      ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number', 'required')}
+      ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number', 'required')}
       ${campoEdit('Cód. de Barras', 'ep_codBarras', p.codigo_barras||'')}
       ${selectEdit('Status', 'ep_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], p.status)}
     </div>
@@ -2484,36 +3627,29 @@ async function editarFornecedor(id_fornecedor) {
   const f = appState.fornecedores.find((x) => x.id_fornecedor === id_fornecedor);
   if (!f) return;
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
-  const estadoOptsHtml = (appState.estados || []).map(e =>
-    `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`
-  ).join('');
+  const cidadeAtual = f.id_cidade ? (appState.cidades || []).find((x) => String(x.id_cidade) === String(f.id_cidade)) : null;
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div class="field" style="grid-column:1/-1"><label>Razão Social / Nome</label>
+      <div class="field" style="grid-column:1/-1"><label>Razão Social / Nome <span class="cf-req">*</span></label>
         <input type="text" id="ef_razao" value="${escapeHtml(f.fornecedor||'')}" required /></div>
       ${campoEdit('Nome Fantasia', 'ef_fantasia', f.nome_fantasia||'')}
-      ${campoEdit('CNPJ / Documento', 'ef_cnpj', f.cpf_cnpj||'')}
-      ${campoEdit('Telefone', 'ef_fone', f.telefone||'')}
-      ${campoEdit('E-mail', 'ef_email', f.email||'', 'email')}
+      ${campoEdit('CNPJ / Documento', 'ef_cnpj', formatarCpfCnpj(f.cpf_cnpj), 'text', 'required')}
+      ${campoEdit('Telefone', 'ef_fone', formatarTelefone(f.telefone), 'text', 'required')}
+      ${campoEdit('E-mail', 'ef_email', f.email||'', 'email', 'required')}
       ${campoEdit('Contato Responsável', 'ef_contato', f.contato_responsavel||'')}
-      ${campoEdit('Endereço', 'ef_ender', f.logradouro||'')}
+      ${campoEdit('Endereço', 'ef_ender', f.logradouro||'', 'text', 'required')}
       ${campoEdit('Número', 'ef_numero', f.numero||'')}
-      ${campoEdit('Bairro', 'ef_bairro', f.bairro||'')}
-      ${campoEdit('CEP', 'ef_cep', f.cep||'', 'text', 'onblur="buscarCepGenerico(this.value,\'ef_\')"')}
-      <div class="field"><label>Estado</label>
-        <select id="ef_estado" onchange="renderizarSelectCidadesGenerico(this.value,'ef_cidade')">
-          <option value="">Selecione o estado</option>${estadoOptsHtml}
-        </select></div>
-      <div class="field"><label>Cidade</label>
-        <select id="ef_cidade"><option value="">Selecione a cidade</option></select></div>
+      ${campoEdit('Bairro', 'ef_bairro', f.bairro||'', 'text', 'required')}
+      ${campoEdit('CEP', 'ef_cep', formatarCEP(f.cep), 'text', 'required onblur="buscarCepGenerico(this.value,\'ef_\')"')}
+      ${campoLocalidadeEdit('ef_', cidadeAtual)}
       ${selectEdit('Status', 'ef_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], f.status||'ATIVO')}
     </div>`;
   abrirModalEdicao(`Editar Fornecedor — ${f.fornecedor}`, campos, async () => {
     const dados = {
       fornecedor:          document.getElementById('ef_razao').value,
       nome_fantasia:       document.getElementById('ef_fantasia').value || null,
-      cpf_cnpj:            document.getElementById('ef_cnpj').value,
-      telefone:            document.getElementById('ef_fone').value || null,
+      cpf_cnpj:            somenteDigitos(document.getElementById('ef_cnpj').value, 14) || null,
+      telefone:            formatarTelefone(document.getElementById('ef_fone').value) || null,
       email:               document.getElementById('ef_email').value || null,
       contato_responsavel: document.getElementById('ef_contato').value || null,
       logradouro:          document.getElementById('ef_ender').value || null,
@@ -2527,62 +3663,59 @@ async function editarFornecedor(id_fornecedor) {
     showToast('Fornecedor atualizado!');
     await carregarFornecedores();
   });
-  if (f.id_cidade) {
-    const cidadeObj = (appState.cidades || []).find(x => String(x.id_cidade) === String(f.id_cidade));
-    if (cidadeObj) {
-      const selEstado = document.getElementById('ef_estado');
-      if (selEstado) selEstado.value = String(cidadeObj.id_estado);
-      await renderizarSelectCidadesGenerico(cidadeObj.id_estado, 'ef_cidade');
-      const selCidade = document.getElementById('ef_cidade');
-      if (selCidade) selCidade.value = String(f.id_cidade);
-    }
-  }
 }
 
 async function editarCliente(id_cliente) {
   const c = appState.clientes.find((x) => x.id_cliente === id_cliente);
   if (!c) return;
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
-  const estadoOptsHtml = (appState.estados || []).map(e =>
-    `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`
-  ).join('');
+  const cidadeAtual = c.id_cidade ? (appState.cidades || []).find((x) => String(x.id_cidade) === String(c.id_cidade)) : null;
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div class="field" style="grid-column:1/-1"><label>Nome / Razão Social</label>
+      <div class="field" style="grid-column:1/-1"><label>Nome / Razão Social <span class="cf-req">*</span></label>
         <input type="text" id="ec_nome" value="${escapeHtml(c.cliente||'')}" required /></div>
+      ${campoEdit('Nome Fantasia', 'ec_fantasia', c.nome_fantasia||'')}
       ${selectEdit('Tipo', 'ec_tipo', [['FISICA','Física'],['JURIDICA','Jurídica']], c.tipo)}
-      ${campoEdit('CPF/CNPJ', 'ec_cpf', c.cpf_cnpj||'')}
+      ${campoEdit('CPF/CNPJ', 'ec_cpf', formatarCpfCnpj(c.cpf_cnpj))}
       ${campoEdit('RG / Insc. Estadual', 'ec_rg', c.rg_ins_est||'')}
       ${campoEdit('Data Nascimento', 'ec_nasc', c.data_nascimento ? c.data_nascimento.split('T')[0] : '', 'date')}
-      ${campoEdit('E-mail', 'ec_email', c.email||'', 'email')}
-      ${campoEdit('Telefone', 'ec_fone', c.telefone||'')}
-      ${campoEdit('Endereço', 'ec_ender', c.logradouro||'')}
+      ${campoEdit('E-mail', 'ec_email', c.email||'', 'email', 'required')}
+      ${campoEdit('Telefone', 'ec_fone', formatarTelefone(c.telefone), 'text', 'title="Informe telefone ou celular"')}
+      ${campoEdit('Celular', 'ec_celular', formatarTelefone(c.celular), 'text', 'title="Informe telefone ou celular"')}
+      ${campoEdit('Site', 'ec_site', c.site||'')}
+      ${campoEdit('Endereço', 'ec_ender', c.logradouro||'', 'text', 'required')}
       ${campoEdit('Número', 'ec_numero', c.numero||'')}
-      ${campoEdit('Bairro', 'ec_bairro', c.bairro||'')}
-      ${campoEdit('CEP', 'ec_cep', c.cep||'', 'text', 'onblur="buscarCepGenerico(this.value,\'ec_\')"')}
-      <div class="field"><label>Estado</label>
-        <select id="ec_estado" onchange="renderizarSelectCidadesGenerico(this.value,'ec_cidade')">
-          <option value="">Selecione o estado</option>${estadoOptsHtml}
-        </select></div>
-      <div class="field"><label>Cidade</label>
-        <select id="ec_cidade"><option value="">Selecione a cidade</option></select></div>
+      ${campoEdit('Complemento', 'ec_complemento', c.complemento||'')}
+      ${campoEdit('Bairro', 'ec_bairro', c.bairro||'', 'text', 'required')}
+      ${campoEdit('CEP', 'ec_cep', formatarCEP(c.cep), 'text', 'required onblur="buscarCepGenerico(this.value,\'ec_\')"')}
+      ${campoLocalidadeEdit('ec_', cidadeAtual)}
+      <div class="field"><label>Condição de Pagamento</label>
+        <select id="ec_condicaoPagamento"><option value="">À vista</option></select></div>
       ${selectEdit('Status', 'ec_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], c.status||'ATIVO')}
     </div>`;
   abrirModalEdicao(`Editar Cliente — ${c.cliente}`, campos, async () => {
+    if (!document.getElementById('ec_fone').value && !document.getElementById('ec_celular').value) {
+      throw new Error('Informe telefone ou celular');
+    }
     const dados = {
-      cliente:        document.getElementById('ec_nome').value,
-      tipo:       document.getElementById('ec_tipo').value,
-      cpf_cnpj:   document.getElementById('ec_cpf').value,
-      rg_ins_est: document.getElementById('ec_rg').value || null,
-      data_nascimento:document.getElementById('ec_nasc').value || null,
-      email:          document.getElementById('ec_email').value || null,
-      telefone:       document.getElementById('ec_fone').value || null,
-      logradouro:     document.getElementById('ec_ender').value || null,
-      numero:         document.getElementById('ec_numero').value || null,
-      bairro:         document.getElementById('ec_bairro').value || null,
-      cep:            (document.getElementById('ec_cep').value || '').replace(/\D/g, '') || null,
-      id_cidade:      parseInt(document.getElementById('ec_cidade').value||'0') || null,
-      status:         document.getElementById('ec_status').value,
+      cliente:               document.getElementById('ec_nome').value,
+      nome_fantasia:         document.getElementById('ec_fantasia').value || null,
+      tipo:                  document.getElementById('ec_tipo').value,
+      cpf_cnpj:              somenteDigitos(document.getElementById('ec_cpf').value, 14),
+      rg_ins_est:            document.getElementById('ec_rg').value || null,
+      data_nascimento:       document.getElementById('ec_nasc').value || null,
+      email:                 document.getElementById('ec_email').value || null,
+      telefone:              formatarTelefone(document.getElementById('ec_fone').value) || null,
+      celular:               formatarTelefone(document.getElementById('ec_celular').value) || null,
+      site:                  document.getElementById('ec_site').value || null,
+      logradouro:            document.getElementById('ec_ender').value || null,
+      numero:                document.getElementById('ec_numero').value || null,
+      complemento:           document.getElementById('ec_complemento').value || null,
+      bairro:                document.getElementById('ec_bairro').value || null,
+      cep:                   (document.getElementById('ec_cep').value || '').replace(/\D/g, '') || null,
+      id_cidade:             parseInt(document.getElementById('ec_cidade').value||'0') || null,
+      id_condicao_pagamento: parseInt(document.getElementById('ec_condicaoPagamento').value||'0') || null,
+      status:                document.getElementById('ec_status').value,
     };
     await fetchJson(`${API_BASE_URL}/api/clientes/${id_cliente}`, { method: 'PUT', body: JSON.stringify(dados) });
     showToast('Cliente atualizado!');
@@ -2590,16 +3723,9 @@ async function editarCliente(id_cliente) {
     renderizarClientesHistory();
     renderizarSelectClientes();
   });
-  if (c.id_cidade) {
-    const cidadeObj = (appState.cidades || []).find(x => String(x.id_cidade) === String(c.id_cidade));
-    if (cidadeObj) {
-      const selEstado = document.getElementById('ec_estado');
-      if (selEstado) selEstado.value = String(cidadeObj.id_estado);
-      await renderizarSelectCidadesGenerico(cidadeObj.id_estado, 'ec_cidade');
-      const selCidade = document.getElementById('ec_cidade');
-      if (selCidade) selCidade.value = String(c.id_cidade);
-    }
-  }
+  await _popularSelectCondicoesPagamento('ec_condicaoPagamento');
+  const selCond = document.getElementById('ec_condicaoPagamento');
+  if (selCond && c.id_condicao_pagamento) selCond.value = String(c.id_condicao_pagamento);
 }
 
 // ─── ITENS DA VENDA (multi-produto) ────────────────────────────────────────────
@@ -2667,35 +3793,24 @@ async function buscarCep(cep, tipo) {
     set(`ender${tipo}`, data.logradouro);
     set(`bairro${tipo}`, data.bairro);
 
-    // Encontra estado pela UF
-    const estado = appState.estados.find((e) =>
+    await (appState.cidades?.length ? Promise.resolve() : carregarAuxiliares());
+
+    // Encontra estado pela UF, e a cidade do CEP dentro daquele estado.
+    const estado = (appState.estados || []).find((e) =>
       (e.uf || e.sigla || '').toUpperCase() === (data.uf || '').toUpperCase()
     );
     if (!estado) return;
-
-    if (tipo === 'Colab') {
-      const selEstado = document.getElementById('estadoColab');
-      if (selEstado) selEstado.value = estado.id_estado;
-      await renderizarSelectCidadesColab(estado.id_estado);
-    } else if (tipo === 'Cliente') {
-      const selEstado = document.getElementById('estadoCliente');
-      if (selEstado) selEstado.value = estado.id_estado;
-      await renderizarSelectCidadesCliente(estado.id_estado);
-    } else if (tipo === 'Fornecedor') {
-      const selEstado = document.getElementById('estadoFornecedor');
-      if (selEstado) selEstado.value = estado.id_estado;
-      await renderizarSelectCidadesFornecedor(estado.id_estado);
-    }
-
-    const cidadeSelectId = `cidade${tipo}`;
-    const cidadeSelect = document.getElementById(cidadeSelectId);
-    if (!cidadeSelect) return;
-
     const nomeBuscado = (data.localidade || '').toLowerCase();
-    const opt = Array.from(cidadeSelect.options).find(
-      (o) => o.text.toLowerCase() === nomeBuscado
+    const cidade = (appState.cidades || []).find((c) =>
+      String(c.id_estado) === String(estado.id_estado) && (c.cidade || '').toLowerCase() === nomeBuscado
     );
-    if (opt) cidadeSelect.value = opt.value;
+    // Se a cidade do CEP ainda não existe no banco, os campos ficam vazios —
+    // o usuário cadastra pela lupa.
+    if (!cidade) return;
+
+    if (tipo === 'Colab') selecionarCidadeParaColab(cidade);
+    else if (tipo === 'Cliente') selecionarCidadeParaCliente(cidade);
+    else if (tipo === 'Fornecedor') selecionarCidadeParaFornecedor(cidade);
   } catch (err) {
     console.error('Erro ao buscar CEP:', err);
   }
@@ -2732,10 +3847,10 @@ function renderizarFuncionarios() {
   tbody.innerHTML = appState.funcionarios.map((f) => `
     <tr>
       <td>${escapeHtml(f.funcionario)}</td>
-      <td>${escapeHtml(f.cpf_cnpj || '—')}</td>
+      <td>${escapeHtml(formatarCPF(f.cpf_cnpj) || '—')}</td>
       <td>${escapeHtml(f.nome_cargo || '—')}</td>
       <td>${escapeHtml(f.email || '—')}</td>
-      <td>${escapeHtml(f.telefone || '—')}</td>
+      <td>${escapeHtml(formatarTelefone(f.telefone) || '—')}</td>
       <td>${escapeHtml(f.status || 'ATIVO')}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         <button class="btn-icon" onclick="editarFuncionario(${f.id_funcionario})">✏️ Editar</button>
@@ -2755,45 +3870,47 @@ async function editarFuncionario(id_funcionario) {
   if (!f) return;
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
   const cargoOpts = (appState.cargos || []).map(c => [String(c.id_cargo), c.cargo]);
-  const estadoOptsHtml = (appState.estados || []).map(e =>
-    `<option value="${e.id_estado}">${escapeHtml(e.estado || e.uf || '')}</option>`
-  ).join('');
+  const cidadeAtual = f.id_cidade ? (appState.cidades || []).find((x) => String(x.id_cidade) === String(f.id_cidade)) : null;
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div style="grid-column:1/-1">${campoEdit('Nome Completo', 'ef2_nome', f.funcionario, 'text', 'required')}</div>
-      ${campoEdit('CPF', 'ef2_doc', f.cpf_cnpj||'')}
+      ${campoEdit('CPF', 'ef2_doc', formatarCPF(f.cpf_cnpj))}
       ${campoEdit('RG', 'ef2_rg', f.registro_geral||'')}
-      ${cargoOpts.length ? selectEdit('Cargo', 'ef2_cargo', cargoOpts, String(f.id_cargo||'')) : campoEdit('Cargo (ID)', 'ef2_cargo', f.id_cargo||'', 'number')}
+      <div class="field"><label id="ef2_cnh_label">CNH:</label>
+        <input type="text" id="ef2_cnh" value="${escapeHtml(f.cnh||'')}" maxlength="11" /></div>
+      ${cargoOpts.length ? selectEdit('Cargo', 'ef2_cargo', cargoOpts, String(f.id_cargo||''), true, 'onchange="atualizarObrigatoriedadeCnh(this.value,\'ef2_\')"') : campoEdit('Cargo (ID)', 'ef2_cargo', f.id_cargo||'', 'number', 'required')}
       ${campoEdit('Salário (R$)', 'ef2_salario', f.salario||'', 'number')}
-      ${campoEdit('Data Nascimento', 'ef2_nascimento', f.data_nascimento ? f.data_nascimento.split('T')[0] : '', 'date')}
-      ${campoEdit('Data Contratado', 'ef2_admissao', f.data_contratado ? f.data_contratado.split('T')[0] : '', 'date')}
+      ${campoEdit('Data Nascimento', 'ef2_nascimento', f.data_nascimento ? f.data_nascimento.split('T')[0] : '', 'date', 'required')}
+      ${campoEdit('Data Contratado', 'ef2_admissao', f.data_contratado ? f.data_contratado.split('T')[0] : '', 'date', 'required')}
       ${campoEdit('Data Demitido', 'ef2_demissao', f.data_demitido ? f.data_demitido.split('T')[0] : '', 'date')}
       ${campoEdit('E-mail', 'ef2_email', f.email||'', 'email')}
-      ${campoEdit('Telefone', 'ef2_fone', f.telefone||'')}
+      ${campoEdit('Telefone', 'ef2_fone', formatarTelefone(f.telefone), 'text', 'required')}
       ${campoEdit('Endereço', 'ef2_ender', f.logradouro||'')}
       ${campoEdit('Número', 'ef2_numero', f.numero||'')}
       ${campoEdit('Bairro', 'ef2_bairro', f.bairro||'')}
-      ${campoEdit('CEP', 'ef2_cep', f.cep||'', 'text', 'onblur="buscarCepGenerico(this.value,\'ef2_\')"')}
-      <div class="field"><label>Estado</label>
-        <select id="ef2_estado" onchange="renderizarSelectCidadesGenerico(this.value,'ef2_cidade')">
-          <option value="">Selecione o estado</option>${estadoOptsHtml}
-        </select></div>
-      <div class="field"><label>Cidade</label>
-        <select id="ef2_cidade"><option value="">Selecione a cidade</option></select></div>
+      ${campoEdit('CEP', 'ef2_cep', formatarCEP(f.cep), 'text', 'onblur="buscarCepGenerico(this.value,\'ef2_\')"')}
+      ${campoLocalidadeEdit('ef2_', cidadeAtual)}
       ${selectEdit('Status', 'ef2_status', [['ATIVO','Ativo'],['AFASTADO','Afastado'],['INATIVO','Inativo']], f.status||'ATIVO')}
     </div>`;
   abrirModalEdicao(`Editar Funcionário — ${f.funcionario}`, campos, async () => {
+    const idCargoSelecionado = parseInt(document.getElementById('ef2_cargo').value || '0');
+    const cargoSelecionado = (appState.cargos || []).find((c) => c.id_cargo === idCargoSelecionado);
+    const cnhVal = document.getElementById('ef2_cnh').value;
+    if (cargoSelecionado && /motorista/i.test(cargoSelecionado.cargo) && !cnhVal) {
+      throw new Error('CNH é obrigatória para o cargo de Motorista');
+    }
     const dados = {
       funcionario:    document.getElementById('ef2_nome').value,
-      cpf_cnpj:       document.getElementById('ef2_doc').value,
+      cpf_cnpj:       somenteDigitos(document.getElementById('ef2_doc').value, 11),
       registro_geral: document.getElementById('ef2_rg').value || null,
+      cnh:            cnhVal || null,
       id_cargo:       parseInt(document.getElementById('ef2_cargo').value||'0') || undefined,
       salario:        parseFloat(document.getElementById('ef2_salario').value||'0') || null,
       data_nascimento:document.getElementById('ef2_nascimento').value || null,
       data_contratado:document.getElementById('ef2_admissao').value || null,
       data_demitido:  document.getElementById('ef2_demissao').value || null,
       email:          document.getElementById('ef2_email').value || null,
-      telefone:       document.getElementById('ef2_fone').value || null,
+      telefone:       formatarTelefone(document.getElementById('ef2_fone').value) || null,
       logradouro:     document.getElementById('ef2_ender').value || null,
       numero:         document.getElementById('ef2_numero').value || null,
       bairro:         document.getElementById('ef2_bairro').value || null,
@@ -2806,16 +3923,7 @@ async function editarFuncionario(id_funcionario) {
     await carregarFuncionarios();
     renderizarSelectFuncionarios();
   });
-  if (f.id_cidade) {
-    const cidadeObj = (appState.cidades || []).find(x => String(x.id_cidade) === String(f.id_cidade));
-    if (cidadeObj) {
-      const selEstado = document.getElementById('ef2_estado');
-      if (selEstado) selEstado.value = String(cidadeObj.id_estado);
-      await renderizarSelectCidadesGenerico(cidadeObj.id_estado, 'ef2_cidade');
-      const selCidade = document.getElementById('ef2_cidade');
-      if (selCidade) selCidade.value = String(f.id_cidade);
-    }
-  }
+  atualizarObrigatoriedadeCnh(f.id_cargo, 'ef2_');
 }
 
 async function cadastrarFuncionario(event) {
@@ -2823,23 +3931,36 @@ async function cadastrarFuncionario(event) {
   const cpfVal   = document.getElementById('cpfColab').value;
   const emailVal = document.getElementById('emailColab').value;
   const cepVal   = document.getElementById('cepColab').value;
+  const foneVal  = document.getElementById('foneColab')?.value;
+  const nascVal  = document.getElementById('dataNascColab')?.value;
+  const admissaoVal = document.getElementById('admissaoColab')?.value;
   if (cpfVal && !validarCPF(cpfVal.replace(/\D/g, ''))) { showToast('CPF inválido — verifique os dígitos', 'error'); return; }
-  if (!validarEmail(emailVal)) { showToast('E-mail inválido', 'error'); return; }
-  if (!validarCEP(cepVal))     { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  if (!validarEmail(emailVal))   { showToast('E-mail inválido', 'error'); return; }
+  if (!foneVal)                  { showToast('Telefone é obrigatório', 'error'); return; }
+  if (!validarTelefone(foneVal)) { showToast('Telefone inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
+  if (!validarCEP(cepVal))       { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  if (!nascVal)                  { showToast('Data de nascimento é obrigatória', 'error'); return; }
+  if (!admissaoVal)              { showToast('Data de admissão é obrigatória', 'error'); return; }
   const idCargo = parseInt(document.getElementById('idCargoColab')?.value || '0');
   if (!idCargo) { showToast('Selecione um cargo para o funcionário', 'error'); return; }
+  const cargoSelecionado = (appState.cargos || []).find((c) => c.id_cargo === idCargo);
+  const cnhVal = document.getElementById('cnhColab')?.value;
+  if (cargoSelecionado && /motorista/i.test(cargoSelecionado.cargo) && !cnhVal) {
+    showToast('CNH é obrigatória para o cargo de Motorista', 'error'); return;
+  }
   await withLoading(event, async () => {
     const dados = {
       funcionario:    document.getElementById('nomeColab').value,
       cpf_cnpj:       cpfVal.replace(/\D/g, ''),
       registro_geral: document.getElementById('rgColab').value || null,
+      cnh:            document.getElementById('cnhColab').value || null,
       data_nascimento:document.getElementById('dataNascColab').value || null,
       sexo:           document.getElementById('sexoColab').value || null,
       id_cargo:       idCargo,
       salario:        parseFloat(document.getElementById('salarioColab').value || '0') || null,
       data_contratado:document.getElementById('admissaoColab').value || null,
       email:          emailVal || null,
-      telefone:       document.getElementById('foneColab').value || null,
+      telefone:       formatarTelefone(document.getElementById('foneColab').value) || null,
       logradouro:     document.getElementById('enderColab').value || null,
       numero:         document.getElementById('numColab').value || null,
       complemento:    document.getElementById('complColab').value || null,
@@ -2851,7 +3972,7 @@ async function cadastrarFuncionario(event) {
     try {
       await fetchJson(`${API_BASE_URL}/api/funcionarios`, { method: 'POST', body: JSON.stringify(dados) });
       showToast('Funcionário cadastrado com sucesso!');
-      fecharModalCadastroColaborador();
+      fecharModalCadastroColaborador(true);
       await carregarFuncionarios();
     } catch (err) { showToast(err.message || 'Erro ao cadastrar funcionário', 'error'); }
   });
@@ -2878,17 +3999,6 @@ function renderizarSelectFuncionarios() {
     (appState.funcionarios || []).map((f) => `<option value="${f.id_funcionario}">${escapeHtml(f.funcionario)}</option>`).join('');
 }
 
-async function renderizarSelectCidadesColab(id_estado) {
-  const el = document.getElementById('cidadeColab');
-  if (!el) return;
-  if (!id_estado) { el.innerHTML = '<option value="">Selecione um estado primeiro</option>'; return; }
-  try {
-    const cidades = await fetchJson(`${API_BASE_URL}/api/cidades?id_estado=${encodeURIComponent(id_estado)}`);
-    el.innerHTML = '<option value="">Selecione a cidade</option>' +
-      cidades.map((c) => `<option value="${c.id_cidade}">${escapeHtml(c.cidade || '')}</option>`).join('');
-  } catch (e) { el.innerHTML = '<option value="">Erro ao carregar cidades</option>'; }
-}
-
 async function buscarCepGenerico(cep, prefix) {
   const cepLimpo = cep.replace(/\D/g, '');
   if (cepLimpo.length !== 8) return;
@@ -2899,41 +4009,133 @@ async function buscarCepGenerico(cep, prefix) {
     const set = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val; };
     set(`${prefix}ender`, data.logradouro);
     set(`${prefix}bairro`, data.bairro);
-    const estado = (appState.estados || []).find(e => (e.uf || '').toUpperCase() === (data.uf || '').toUpperCase());
-    if (!estado) return;
-    const selEstado = document.getElementById(`${prefix}estado`);
-    if (selEstado) selEstado.value = estado.id_estado;
-    await renderizarSelectCidadesGenerico(estado.id_estado, `${prefix}cidade`);
-    const selCidade = document.getElementById(`${prefix}cidade`);
-    if (!selCidade) return;
-    const nomeBuscado = (data.localidade || '').toLowerCase();
-    const opt = Array.from(selCidade.options).find(o => o.text.toLowerCase() === nomeBuscado);
-    if (opt) selCidade.value = opt.value;
-  } catch { /* silencia erro de rede */ }
-}
 
-async function renderizarSelectCidadesGenerico(id_estado, selectId) {
-  const el = document.getElementById(selectId);
-  if (!el) return;
-  if (!id_estado) { el.innerHTML = '<option value="">Selecione a cidade</option>'; return; }
-  try {
-    const cidades = await fetchJson(`${API_BASE_URL}/api/cidades?id_estado=${encodeURIComponent(id_estado)}`);
-    el.innerHTML = '<option value="">Selecione a cidade</option>' +
-      cidades.map((c) => `<option value="${c.id_cidade}">${escapeHtml(c.cidade || '')}</option>`).join('');
-  } catch { el.innerHTML = '<option value="">Erro ao carregar cidades</option>'; }
+    await (appState.cidades?.length ? Promise.resolve() : carregarAuxiliares());
+    const estado = (appState.estados || []).find((e) => (e.uf || '').toUpperCase() === (data.uf || '').toUpperCase());
+    if (!estado) return;
+    const nomeBuscado = (data.localidade || '').toLowerCase();
+    const cidade = (appState.cidades || []).find((c) =>
+      String(c.id_estado) === String(estado.id_estado) && (c.cidade || '').toLowerCase() === nomeBuscado
+    );
+    if (!cidade) return; // cidade do CEP ainda não cadastrada — usuário cadastra pela lupa
+    selecionarCidadeGenerico(prefix, cidade);
+  } catch { /* silencia erro de rede */ }
 }
 
 // ─── USUÁRIOS ──────────────────────────────────────────────────────────────────
 
+// Módulos que podem ser concedidos individualmente a um usuário, além do perfil dele.
+// As chaves ("secao:subitem") espelham exatamente MODULOS_EXTRA_VALIDOS do server.js.
+const MODULOS_EXTRA_INFO = [
+  { grupo: 'Cadastros',  chave: 'cadastros:clientes',       label: 'Clientes',          icone: '👥' },
+  { grupo: 'Cadastros',  chave: 'cadastros:fornecedores',   label: 'Fornecedores',      icone: '🏭' },
+  { grupo: 'Cadastros',  chave: 'cadastros:produtos',       label: 'Produtos',          icone: '🏷️' },
+  { grupo: 'Cadastros',  chave: 'cadastros:localidades',    label: 'Países / Estados / Cidades', icone: '🌎' },
+  { grupo: 'Operações',  chave: 'operacoes:vendas',         label: 'Vendas / NF-e',     icone: '🧾' },
+  { grupo: 'Operações',  chave: 'operacoes:estoque',        label: 'Estoque',           icone: '📦' },
+  { grupo: 'Operações',  chave: 'operacoes:orcamentos',     label: 'Orçamentos',        icone: '📝' },
+  { grupo: 'Operações',  chave: 'operacoes:pedidosCompra',  label: 'Pedidos de Compra', icone: '🛒' },
+  { grupo: 'Financeiro', chave: 'financeiro:contasPagar',   label: 'Contas a Pagar',    icone: '💳' },
+  { grupo: 'Financeiro', chave: 'financeiro:contasReceber', label: 'Contas a Receber',  icone: '💰' },
+  { grupo: 'Financeiro', chave: 'financeiro:condicoesPagamento', label: 'Condições de Pagamento', icone: '💳' },
+  { grupo: 'Sistema',    chave: 'sistema:colaboradores',    label: 'Colaboradores',     icone: '👷' },
+];
+
+function renderizarChecklistPermissoesExtra(selecionadas = []) {
+  const grupos = {};
+  MODULOS_EXTRA_INFO.forEach((m) => { (grupos[m.grupo] ??= []).push(m); });
+  const opcoes = Object.entries(grupos).map(([grupo, itens]) => `
+    <div class="pmx-group">
+      <div class="pmx-group-title">${escapeHtml(grupo)}</div>
+      ${itens.map((m) => `
+        <label class="pmx-option">
+          <input type="checkbox" class="perm-extra-checkbox" data-modulo="${m.chave}"
+                 ${selecionadas.includes(m.chave) ? 'checked' : ''}
+                 onchange="_pmxAtualizarLabel(this.closest('.pmx-select'))" />
+          <span class="pmx-option-icon">${m.icone}</span>
+          ${escapeHtml(m.label)}
+        </label>`).join('')}
+    </div>`).join('');
+  const qtd = selecionadas.length;
+  return `
+    <div class="pmx-select">
+      <button type="button" class="pmx-trigger" onclick="pmxToggle(this)">
+        <span class="pmx-trigger-label">Selecionar módulos</span>
+        <span class="pmx-trigger-right">
+          <span class="pmx-trigger-badge" style="${qtd ? '' : 'display:none'}">${qtd}</span>
+          <svg class="pmx-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </span>
+      </button>
+      <div class="pmx-panel">
+        <div class="pmx-panel-header">
+          <span>Módulos disponíveis</span>
+          <a href="#" class="pmx-clear-link" onclick="_pmxLimpar(this);return false;">Limpar</a>
+        </div>
+        ${opcoes}
+      </div>
+    </div>`;
+}
+
+function _pmxLimpar(link) {
+  const painel = link.closest('.pmx-panel');
+  if (!painel) return;
+  painel.querySelectorAll('.perm-extra-checkbox:checked').forEach((el) => { el.checked = false; });
+  _pmxAtualizarLabel(painel.closest('.pmx-select'));
+}
+
+function pmxToggle(btn) {
+  const wrap = btn.closest('.pmx-select');
+  if (!wrap) return;
+  const painel = wrap.querySelector('.pmx-panel');
+  const estavaAberto = wrap.classList.contains('open');
+  document.querySelectorAll('.pmx-select.open').forEach((el) => el.classList.remove('open'));
+  document.removeEventListener('click', _pmxFecharFora);
+  if (!estavaAberto) {
+    if (painel) {
+      const rect = btn.getBoundingClientRect();
+      painel.style.top   = (rect.bottom + 6) + 'px';
+      painel.style.left  = rect.left + 'px';
+      painel.style.width = rect.width + 'px';
+    }
+    wrap.classList.add('open');
+    setTimeout(() => document.addEventListener('click', _pmxFecharFora), 0);
+  }
+}
+
+function _pmxFecharFora(e) {
+  if (e.target.closest('.pmx-select')) return;
+  document.querySelectorAll('.pmx-select.open').forEach((el) => el.classList.remove('open'));
+  document.removeEventListener('click', _pmxFecharFora);
+}
+
+function _pmxAtualizarLabel(wrap) {
+  if (!wrap) return;
+  const badge = wrap.querySelector('.pmx-trigger-badge');
+  if (!badge) return;
+  const qtd = wrap.querySelectorAll('.perm-extra-checkbox:checked').length;
+  badge.textContent = qtd;
+  badge.style.display = qtd ? '' : 'none';
+}
+
+function coletarPermissoesExtra(containerSelector) {
+  const root = document.querySelector(containerSelector);
+  if (!root) return [];
+  return Array.from(root.querySelectorAll('.perm-extra-checkbox:checked')).map((el) => el.dataset.modulo);
+}
+
 function abrirModalCadastroUsuario() {
   renderizarSelectFuncionarios();
   carregarPerfis();
+  const permEl = document.getElementById('permissoesExtraUsuario');
+  if (permEl) permEl.innerHTML = renderizarChecklistPermissoesExtra([]);
   document.getElementById('modalCadastroUsuario').style.display = 'flex';
+  marcarModalComoLimpo('modalCadastroUsuario');
 }
 
-function fecharModalCadastroUsuario() {
-  document.getElementById('modalCadastroUsuario').style.display = 'none';
-  document.getElementById('modalCadastroUsuario').querySelector('form').reset();
+function fecharModalCadastroUsuario(force = false) {
+  return fecharModalFormulario('modalCadastroUsuario', { force });
 }
 
 function _atualizarResumoUsuarios(users) {
@@ -2952,6 +4154,7 @@ function _atualizarResumoUsuarios(users) {
 async function carregarUsuarios() {
   try {
     const users = await fetchJson(`${API_BASE_URL}/api/usuarios`);
+    appState.usuarios = users;
     renderizarUsuarios(users);
   } catch (e) { console.error('Erro ao carregar usuários:', e); }
 }
@@ -2974,6 +4177,9 @@ function renderizarUsuarios(users) {
         <button class="btn-icon"
           data-id="${u.id_usuario}" data-login="${escapeHtml(u.login)}" data-perfil="${escapeHtml(u.perfil)}" data-status="${escapeHtml(u.status)}"
           onclick="editarUsuario(+this.dataset.id,this.dataset.login,this.dataset.perfil,this.dataset.status)">✏️ Editar</button>
+        ${u.two_factor_enabled ? `<button class="btn-icon"
+          data-id="${u.id_usuario}" data-login="${escapeHtml(u.login)}" title="Usuário perdeu acesso ao app autenticador"
+          onclick="desativar2FAUsuario(+this.dataset.id,this.dataset.login)">🔐 Desativar 2FA</button>` : ''}
         <button class="btn-icon btn-danger-icon"
           data-id="${u.id_usuario}" data-login="${escapeHtml(u.login)}"
           onclick="excluirUsuario(+this.dataset.id,this.dataset.login)">🗑 Apagar</button>
@@ -2997,11 +4203,12 @@ async function cadastrarUsuario(event) {
       email_login:   document.getElementById('emailUsuario').value || null,
       id_funcionario:parseInt(document.getElementById('colabUsuario').value||'0') || null,
       status:        document.getElementById('statusUsuario').value || 'ATIVO',
+      permissoes_extra: coletarPermissoesExtra('#permissoesExtraUsuario'),
     };
     try {
       await fetchJson(`${API_BASE_URL}/api/usuarios`, { method: 'POST', body: JSON.stringify(dados) });
       showToast('Usuário criado com sucesso!');
-      fecharModalCadastroUsuario();
+      fecharModalCadastroUsuario(true);
       await carregarUsuarios();
       await carregarFuncionarios();
     } catch (err) { showToast(err.message || 'Erro ao criar usuário', 'error'); }
@@ -3017,20 +4224,37 @@ async function excluirUsuario(id_usuario, login) {
   } catch (err) { showToast(err.message || 'Erro ao remover usuário', 'error'); }
 }
 
+async function desativar2FAUsuario(id_usuario, login) {
+  if (!(await confirmarAcao(`Desativar o 2FA de "${login || id_usuario}"? Use em caso de perda do dispositivo autenticador.`, 'Desativar 2FA'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/usuarios/${id_usuario}/2fa/desativar`, { method: 'POST' });
+    showToast('2FA desativado para este usuário!');
+    await carregarUsuarios();
+  } catch (err) { showToast(err.message || 'Erro ao desativar 2FA', 'error'); }
+}
+
 function editarUsuario(id_usuario, login, perfil, status) {
   const perfilOpts = (appState.perfis || []).length
     ? appState.perfis.map(p => [p.nome_perfil, p.nome_perfil])
     : [['ADMIN','ADMIN'],['SUPERVISOR','SUPERVISOR'],['FINANCEIRO','FINANCEIRO'],
        ['ESTOQUE','ESTOQUE'],['COMPRAS','COMPRAS'],['VENDAS','VENDAS'],['ATENDENTE','ATENDENTE']];
   const perfilAtual = perfil || '';
+  const usuarioAtual = (appState.usuarios || []).find((u) => u.id_usuario === id_usuario);
+  const permissoesAtuais = usuarioAtual?.permissoes_extra || [];
 
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       ${campoEdit('Login', 'eu_login', login, 'text', 'required')}
-      ${campoEdit('E-mail', 'eu_email', '', 'email')}
+      ${campoEdit('E-mail', 'eu_email', usuarioAtual?.email_login || '', 'email')}
       ${selectEdit('Perfil', 'eu_perfil', perfilOpts, String(perfilAtual))}
       ${selectEdit('Status', 'eu_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], status)}
       <div style="grid-column:1/-1">${campoEdit('Nova Senha (deixe em branco para manter)', 'eu_senha', '', 'password')}</div>
+    </div>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+      <div style="font-size:.82rem;font-weight:600;color:var(--text);margin-bottom:8px">
+        Permissões extras <span style="font-weight:400;color:var(--muted)">(acesso além do perfil acima)</span>
+      </div>
+      <div id="eu_permissoesExtra">${renderizarChecklistPermissoesExtra(permissoesAtuais)}</div>
     </div>`;
   abrirModalEdicao(`Editar Usuário — ${login}`, campos, async () => {
     const senha = document.getElementById('eu_senha').value;
@@ -3046,6 +4270,10 @@ function editarUsuario(id_usuario, login, perfil, status) {
       dados.senha = senha;
     }
     await fetchJson(`${API_BASE_URL}/api/usuarios/${id_usuario}`, { method: 'PUT', body: JSON.stringify(dados) });
+    await fetchJson(`${API_BASE_URL}/api/usuarios/${id_usuario}/permissoes`, {
+      method: 'PUT',
+      body: JSON.stringify({ permissoes_extra: coletarPermissoesExtra('#eu_permissoesExtra') }),
+    });
     showToast('Usuário atualizado!');
     await carregarUsuarios();
   });
@@ -3281,6 +4509,70 @@ function abrirLogsTecnicosNovaGuia() {
 
 function abrirBancoDadosNovaGuia() {
   window.open(kanekoResolveRoot('pages/banco-dados.html'), '_blank', 'noopener');
+}
+
+async function carregarAuditoria() {
+  const tbody = document.getElementById('auditoriaBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr class="loading-row"><td colspan="7">Carregando...</td></tr>';
+  try {
+    const res = await fetchJson(`${API_BASE_URL}/api/auditoria?limit=50`);
+    if (!res.data.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma alteração registrada ainda</td></tr>'; return; }
+    tbody.innerHTML = res.data.map((a) => `
+      <tr>
+        <td style="white-space:nowrap;font-size:.8rem">${new Date(a.criado_em).toLocaleString('pt-BR')}</td>
+        <td>${escapeHtml(a.entidade)}</td>
+        <td>#${escapeHtml(String(a.id_registro))}</td>
+        <td>${escapeHtml(a.campo)}</td>
+        <td style="color:var(--danger)">${escapeHtml(a.valor_antigo ?? '—')}</td>
+        <td style="color:var(--success)">${escapeHtml(a.valor_novo ?? '—')}</td>
+        <td>${escapeHtml(a.usuario_login || '—')}</td>
+      </tr>`).join('');
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty">${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+async function carregarRelatorioVendas() {
+  const totalEl = document.getElementById('relVendasTotal');
+  const fatEl   = document.getElementById('relVendasFaturamento');
+  const ticketEl= document.getElementById('relVendasTicket');
+  const prodBody = document.getElementById('relVendasTopProdutos');
+  const cliBody  = document.getElementById('relVendasTopClientes');
+  const vendBody = document.getElementById('relVendasPorVendedor');
+  if (!totalEl || !prodBody || !cliBody || !vendBody) return;
+
+  const inicioInput = document.getElementById('relVendasInicio');
+  const fimInput    = document.getElementById('relVendasFim');
+  const params = new URLSearchParams();
+  if (inicioInput?.value) params.set('inicio', inicioInput.value);
+  if (fimInput?.value)    params.set('fim', fimInput.value);
+
+  [prodBody, cliBody, vendBody].forEach((el) => { el.innerHTML = '<tr class="loading-row"><td colspan="3">Carregando...</td></tr>'; });
+
+  try {
+    const res = await fetchJson(`${API_BASE_URL}/api/relatorios/vendas?${params}`);
+    if (inicioInput && !inicioInput.value) inicioInput.value = res.periodo.inicio;
+    if (fimInput && !fimInput.value)       fimInput.value    = res.periodo.fim;
+
+    totalEl.textContent  = res.total_vendas;
+    fatEl.textContent    = formatCurrency(res.faturamento_total);
+    ticketEl.textContent = formatCurrency(res.ticket_medio);
+
+    prodBody.innerHTML = res.top_produtos.length
+      ? res.top_produtos.map((p) => `<tr><td>${escapeHtml(p.produto)}</td><td>${parseFloat(p.quantidade_total)}</td><td>${formatCurrency(p.valor_total)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty">Sem vendas no período</td></tr>';
+
+    cliBody.innerHTML = res.top_clientes.length
+      ? res.top_clientes.map((c) => `<tr><td>${escapeHtml(c.cliente)}</td><td>${c.qtd_vendas}</td><td>${formatCurrency(c.valor_total)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty">Sem vendas no período</td></tr>';
+
+    vendBody.innerHTML = res.vendas_por_vendedor.length
+      ? res.vendas_por_vendedor.map((v) => `<tr><td>${escapeHtml(v.funcionario)}</td><td>${v.qtd_vendas}</td><td>${formatCurrency(v.valor_total)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty">Sem vendas no período</td></tr>';
+  } catch (e) {
+    [prodBody, cliBody, vendBody].forEach((el) => { el.innerHTML = `<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`; });
+  }
 }
 
 async function carregarAtividades(offsetOverride) {
@@ -3776,6 +5068,7 @@ async function carregarMetas() {
       </div>`;
       return;
     }
+    appState.metas = metas;
     renderizarMetas(metas);
   } catch (e) {
     if (container) container.innerHTML = `<div style="text-align:center;padding:30px;color:var(--danger)">${escapeHtml(e.message)}</div>`;
@@ -3816,7 +5109,7 @@ function renderizarMetas(metas) {
           <span>${fmt(m.valor_meta)} meta</span>
         </div>
         ${podeEditar || podeExcluir ? `<div class="kpi-actions">
-          ${podeEditar ? `<button class="btn btn-secondary" style="font-size:.76rem;padding:3px 10px" onclick='editarMeta(${JSON.stringify(m)})'>Editar</button>` : ''}
+          ${podeEditar ? `<button class="btn btn-secondary" style="font-size:.76rem;padding:3px 10px" onclick="editarMetaPorId(${m.id_meta})">Editar</button>` : ''}
           ${podeExcluir ? `<button class="btn btn-secondary" style="font-size:.76rem;padding:3px 10px;color:var(--danger)" onclick="excluirMeta(${m.id_meta})">Excluir</button>` : ''}
         </div>` : ''}
       </div>`;
@@ -3833,12 +5126,18 @@ function abrirModalMeta(meta = null) {
   document.getElementById('metaInicio').value  = meta?.periodo_inicio?.split('T')[0] || '';
   document.getElementById('metaFim').value     = meta?.periodo_fim?.split('T')[0]    || '';
   document.getElementById('metaId').value      = meta?.id_meta || '';
+  marcarModalComoLimpo('modalMeta');
 }
 
 function editarMeta(meta) { abrirModalMeta(meta); }
 
-function fecharModalMeta() {
-  document.getElementById('modalMeta').style.display = 'none';
+function editarMetaPorId(id_meta) {
+  const meta = (appState.metas || []).find((m) => m.id_meta === id_meta);
+  if (meta) editarMeta(meta);
+}
+
+function fecharModalMeta(force = false) {
+  return fecharModalFormulario('modalMeta', { reset: false, force });
 }
 
 async function salvarMeta(event) {
@@ -3859,7 +5158,7 @@ async function salvarMeta(event) {
       await fetchJson(`${API_BASE_URL}/api/metas`, { method: 'POST', body: JSON.stringify(body) });
       showToast('Meta criada!');
     }
-    fecharModalMeta();
+    fecharModalMeta(true);
     carregarMetas();
   } catch (e) { showToast(e.message, 'error'); }
 }
@@ -3916,10 +5215,11 @@ function abrirModalGerarToken() {
   document.getElementById('tokenNome').value   = '';
   document.getElementById('tokenExpira').value = '';
   document.getElementById('tokenEscopo').value = 'LEITURA';
+  marcarModalComoLimpo('modalToken');
 }
 
-function fecharModalToken() {
-  document.getElementById('modalToken').style.display = 'none';
+function fecharModalToken(force = false) {
+  return fecharModalFormulario('modalToken', { reset: false, force });
 }
 
 async function gerarToken(event) {
@@ -4032,10 +5332,11 @@ function abrirModalNovoOrcamento() {
   selC.innerHTML = '<option value="">Selecione o cliente</option>' + appState.clientes.map(c => `<option value="${c.id_cliente}">${escapeHtml(c.cliente)}</option>`).join('');
   selV.innerHTML = '<option value="">Selecione o vendedor</option>' + appState.funcionarios.map(f => `<option value="${f.id_funcionario}">${escapeHtml(f.funcionario)}</option>`).join('');
   adicionarItemOrcamento();
+  marcarModalComoLimpo('modalNovoOrcamento');
 }
 
-function fecharModalNovoOrcamento() {
-  document.getElementById('modalNovoOrcamento').style.display = 'none';
+function fecharModalNovoOrcamento(force = false) {
+  return fecharModalFormulario('modalNovoOrcamento', { force });
 }
 
 let _orcItemIdx = 0;
@@ -4113,7 +5414,7 @@ async function salvarOrcamento(event) {
   try {
     const res = await fetchJson(`${API_BASE_URL}/api/orcamentos`, { method: 'POST', body: JSON.stringify(body) });
     showToast(`Orçamento #${res.numero} criado com sucesso!`);
-    fecharModalNovoOrcamento();
+    fecharModalNovoOrcamento(true);
     carregarOrcamentos(1);
   } catch (e) { showToast(e.message, 'error'); }
 }
@@ -4230,11 +5531,13 @@ function abrirModalNovoPedidoCompra() {
   _pcItemIdx = 0;
   const sel = document.getElementById('pcFornecedor');
   sel.innerHTML = '<option value="">Selecione o fornecedor</option>' + appState.fornecedores.map(f => `<option value="${f.id_fornecedor}">${escapeHtml(f.fornecedor)}</option>`).join('');
+  _popularSelectCondicoesPagamento('pcCondicaoPagamento');
   adicionarItemPedidoCompra();
+  marcarModalComoLimpo('modalNovoPedidoCompra');
 }
 
-function fecharModalNovoPedidoCompra() {
-  document.getElementById('modalNovoPedidoCompra').style.display = 'none';
+function fecharModalNovoPedidoCompra(force = false) {
+  return fecharModalFormulario('modalNovoPedidoCompra', { force });
 }
 
 let _pcItemIdx = 0;
@@ -4277,13 +5580,14 @@ async function salvarPedidoCompra(event) {
   const body = {
     id_fornecedor:  document.getElementById('pcFornecedor').value,
     data_prevista:  document.getElementById('pcPrevista').value || null,
+    id_condicao_pagamento: parseInt(document.getElementById('pcCondicaoPagamento')?.value || '0') || null,
     observacoes:    document.getElementById('pcObservacoes').value.trim() || null,
     itens,
   };
   try {
     const res = await fetchJson(`${API_BASE_URL}/api/pedidos-compra`, { method: 'POST', body: JSON.stringify(body) });
     showToast(`Pedido #${res.numero} criado!`);
-    fecharModalNovoPedidoCompra();
+    fecharModalNovoPedidoCompra(true);
     carregarPedidosCompra(1);
   } catch (e) { showToast(e.message, 'error'); }
 }
@@ -4338,9 +5642,12 @@ async function confirmarRecebimento() {
     const res = await fetchJson(`${API_BASE_URL}/api/pedidos-compra/${id}/receber`, {
       method: 'POST', body: JSON.stringify({ recebimentos }),
     });
-    showToast(`Recebimento registrado — Status: ${res.status}`);
+    showToast(res.id_nfe
+      ? `Recebimento concluído — NF-e de entrada gerada e Contas a Pagar lançadas`
+      : `Recebimento registrado — Status: ${res.status}`);
     fecharModalReceberPedido();
     carregarPedidosCompra();
+    if (res.id_nfe) carregarContasPagar();
   } catch (e) { showToast(e.message, 'error'); }
 }
 

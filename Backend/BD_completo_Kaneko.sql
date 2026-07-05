@@ -96,6 +96,7 @@ CREATE TABLE funcionarios (
   apelido        VARCHAR(50) DEFAULT NULL,
   cpf_cnpj       VARCHAR(14) NOT NULL,
   registro_geral VARCHAR(20) DEFAULT NULL,
+  cnh            VARCHAR(11) DEFAULT NULL,
   data_nascimento DATE DEFAULT NULL,
   sexo           ENUM('M','F','OUTRO') DEFAULT NULL,
   email          VARCHAR(100) DEFAULT NULL,
@@ -128,6 +129,12 @@ CREATE TABLE usuarios (
   senha_hash     VARCHAR(255) NOT NULL,
   email_login    VARCHAR(100) DEFAULT NULL,
   perfil         ENUM('ADMIN', 'SUPERVISOR', 'FINANCEIRO','ESTOQUE','COMPRAS','VENDAS','ATENDENTE') NOT NULL,
+  permissoes_extra JSON DEFAULT NULL,
+  token_version  INT NOT NULL DEFAULT 0,
+  reset_token         VARCHAR(64) DEFAULT NULL,
+  reset_token_expira  DATETIME DEFAULT NULL,
+  two_factor_secret   VARCHAR(64) DEFAULT NULL,
+  two_factor_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
   ultimo_acesso  DATETIME DEFAULT NULL,
   `status`       ENUM('ATIVO','INATIVO') NOT NULL DEFAULT 'ATIVO',
   data_inclusao  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -181,8 +188,9 @@ CREATE TABLE condicao_pagamento_parcelas (
  
 CREATE TABLE clientes (
   id_cliente            INT NOT NULL AUTO_INCREMENT,
-  tipo                  ENUM('FISICA','JURIDICA') NOT NULL DEFAULT 'FISICA',    
-  cliente               VARCHAR(50) NOT NULL,  
+  tipo                  ENUM('FISICA','JURIDICA') NOT NULL DEFAULT 'FISICA',
+  cliente               VARCHAR(50) NOT NULL,
+  nome_fantasia         VARCHAR(100) DEFAULT NULL,
   -- INICIO BLOCO PADRONIZADO
   logradouro            VARCHAR(50) DEFAULT NULL,
   numero                VARCHAR(5) DEFAULT NULL,
@@ -192,6 +200,8 @@ CREATE TABLE clientes (
   id_cidade             INT DEFAULT NULL,
   email                 VARCHAR(50) DEFAULT NULL,
   telefone              VARCHAR(15) DEFAULT NULL,
+  celular               VARCHAR(15) DEFAULT NULL,
+  site                  VARCHAR(50) DEFAULT NULL,
   cpf_cnpj              VARCHAR(14) NOT NULL,
   rg_ins_est            VARCHAR(14) DEFAULT NULL,
   -- FIM BLOCO PADRONIZADO
@@ -622,6 +632,131 @@ JOIN nfe n               ON n.id_nfe = cp.id_nfe
 JOIN fornecedores f      ON f.id_fornecedor = n.id_fornecedor
 JOIN formas_pagamento fp ON fp.id_forma_pagamento = cp.id_forma_pagamento
 WHERE cp.`status` = 'ABERTA';
+
+--   MÓDULOS ADICIONAIS (Notificações, Metas, Tokens, Orçamentos, Pedidos de Compra)
+--   Historicamente criadas em runtime pelo server.js (CREATE TABLE IF NOT EXISTS);
+--   trazidas para cá para que o schema completo more num único lugar.
+
+CREATE TABLE notificacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tipo ENUM('ESTOQUE','FINANCEIRO','SISTEMA','VENDA') NOT NULL DEFAULT 'SISTEMA',
+  titulo VARCHAR(100) NOT NULL,
+  mensagem TEXT,
+  lida TINYINT(1) DEFAULT 0,
+  id_usuario_destino INT NULL,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_notif_usuario (id_usuario_destino),
+  INDEX idx_notif_lida (lida)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE metas (
+  id_meta INT AUTO_INCREMENT PRIMARY KEY,
+  titulo VARCHAR(100) NOT NULL,
+  tipo ENUM('FATURAMENTO','VENDAS','CLIENTES_NOVOS','ESTOQUE') NOT NULL DEFAULT 'FATURAMENTO',
+  valor_meta DECIMAL(15,2) NOT NULL,
+  periodo_inicio DATE NOT NULL,
+  periodo_fim DATE NOT NULL,
+  ativo TINYINT(1) DEFAULT 1,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- token guarda o HASH SHA-256 do token de API, nunca o valor em texto puro
+-- (o valor real só é mostrado uma única vez, no momento da criação).
+CREATE TABLE api_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nome VARCHAR(100) NOT NULL,
+  token VARCHAR(64) NOT NULL UNIQUE,
+  escopo ENUM('LEITURA','ESCRITA','TOTAL') DEFAULT 'LEITURA',
+  id_usuario INT NULL,
+  ativo TINYINT(1) DEFAULT 1,
+  ultimo_uso TIMESTAMP NULL,
+  expira_em DATE NULL,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_token (token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE orcamentos (
+  id_orcamento INT AUTO_INCREMENT PRIMARY KEY,
+  numero INT NOT NULL,
+  id_cliente INT NOT NULL,
+  id_funcionario INT NULL,
+  validade DATE NULL,
+  status ENUM('ABERTO','APROVADO','RECUSADO','CONVERTIDO','EXPIRADO') DEFAULT 'ABERTO',
+  valor_bruto DECIMAL(15,2) DEFAULT 0,
+  valor_desconto DECIMAL(15,2) DEFAULT 0,
+  valor_total DECIMAL(15,2) DEFAULT 0,
+  observacoes TEXT,
+  id_venda INT NULL,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_numero (numero),
+  INDEX idx_orc_cliente (id_cliente),
+  INDEX idx_orc_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE itens_orcamento (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_orcamento INT NOT NULL,
+  num_item INT NOT NULL,
+  id_produto INT NOT NULL,
+  quantidade DECIMAL(10,3) NOT NULL DEFAULT 1,
+  preco_unitario DECIMAL(15,2) NOT NULL DEFAULT 0,
+  valor_desconto DECIMAL(15,2) DEFAULT 0,
+  valor_total DECIMAL(15,2) DEFAULT 0,
+  FOREIGN KEY (id_orcamento) REFERENCES orcamentos(id_orcamento) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE pedidos_compra (
+  id_pedido INT AUTO_INCREMENT PRIMARY KEY,
+  numero INT NOT NULL,
+  id_fornecedor INT NOT NULL,
+  id_funcionario INT NULL,
+  id_condicao_pagamento INT NULL,
+  data_prevista DATE NULL,
+  status ENUM('RASCUNHO','ENVIADO','PARCIAL','RECEBIDO','CANCELADO') DEFAULT 'RASCUNHO',
+  valor_total DECIMAL(15,2) DEFAULT 0,
+  observacoes TEXT,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_pc_numero (numero),
+  INDEX idx_pc_fornecedor (id_fornecedor),
+  INDEX idx_pc_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE itens_pedido_compra (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_pedido INT NOT NULL,
+  num_item INT NOT NULL,
+  id_produto INT NOT NULL,
+  quantidade DECIMAL(10,3) NOT NULL DEFAULT 1,
+  preco_unitario DECIMAL(15,2) NOT NULL DEFAULT 0,
+  qtd_recebida DECIMAL(10,3) DEFAULT 0,
+  valor_total DECIMAL(15,2) DEFAULT 0,
+  FOREIGN KEY (id_pedido) REFERENCES pedidos_compra(id_pedido) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Contador atômico usado para gerar o próximo "numero" de orçamento/pedido de compra
+-- dentro da transação (UPDATE trava a linha até o commit), evitando que duas
+-- requisições concorrentes recebam o mesmo número.
+CREATE TABLE contadores (
+  nome VARCHAR(40) PRIMARY KEY,
+  valor INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO contadores (nome, valor) VALUES ('orcamento', 0), ('pedido_compra', 0);
+
+-- Auditoria campo-a-campo (valor antigo → novo) para entidades sensíveis (usuários, produtos).
+-- Complementa `logs`, que só registra "método+rota+status" sem o que de fato mudou.
+CREATE TABLE auditoria (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  entidade VARCHAR(40) NOT NULL,
+  id_registro INT NOT NULL,
+  campo VARCHAR(60) NOT NULL,
+  valor_antigo TEXT NULL,
+  valor_novo TEXT NULL,
+  id_usuario INT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_aud_entidade (entidade, id_registro),
+  INDEX idx_aud_data (criado_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- DADOS INICIAIS (SEED)
