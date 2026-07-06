@@ -91,7 +91,7 @@
   <div id="paginacao" style="display:flex;gap:8px;justify-content:center;margin-top:14px;align-items:center"></div>
 
 <script>
-  const API = window.location.port === '3000' ? window.location.origin : 'http://localhost:3000';
+  const API = KANEKO_API; // definido em auth.js (já carregado acima)
   const TOKEN_KEY = 'ronanshopToken';
   const state = { offset: 0, limit: 100, total: 0 };
   let _debounce = null;

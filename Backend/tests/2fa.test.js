@@ -17,7 +17,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await request(app).delete(`/api/usuarios/${idUsuario2fa}`).set('Authorization', `Bearer ${tokenAdmin}`);
+  await request(app).delete(`/api/usuarios/${idUsuario2fa}`).set('Authorization', `Bearer ${tokenAdmin}`).send({ senha: 'admin_teste_123' });
 });
 
 test('fluxo completo: ativar 2FA, login passa a exigir código, código errado rejeita, código certo libera, desativar volta ao normal', async () => {

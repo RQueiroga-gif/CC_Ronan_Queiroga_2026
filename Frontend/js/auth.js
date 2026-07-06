@@ -8,11 +8,20 @@
 const _KANEKO_TOKEN_KEY = 'ronanshopToken';
 const _KANEKO_AUTH_KEY  = 'ronanshopAuth';
 
+// Quando o frontend é acessado via http://localhost:PORT/app (servido pelo próprio backend),
+// a origem atual já é a API correta. Mas em desenvolvimento é comum abrir os arquivos direto
+// com uma ferramenta de preview estático (ex.: "Go Live"/Live Server do VS Code, porta 5500/5501)
+// ou pelo disco (file://) — nesses casos a origem atual NÃO é o backend, e é preciso apontar
+// explicitamente para a porta configurada em Backend/.env (PORT). Ajuste o valor abaixo se
+// você mudar essa porta.
+const KANEKO_BACKEND_FALLBACK_PORT = 3091;
+
 const KANEKO_API = (() => {
   const { protocol, hostname, port } = window.location;
-  if (port === '3000') return `${protocol}//${hostname}:3000`;
-  if (hostname === 'localhost' || hostname === '127.0.0.1') return `http://localhost:3000`;
-  return `${protocol}//${hostname}:3000`;
+  if (protocol === 'file:' || port === '5500' || port === '5501') {
+    return `http://${hostname || 'localhost'}:${KANEKO_BACKEND_FALLBACK_PORT}`;
+  }
+  return window.location.origin;
 })();
 
 /* Decodifica o payload do JWT (sem verificar assinatura — só client-side) */

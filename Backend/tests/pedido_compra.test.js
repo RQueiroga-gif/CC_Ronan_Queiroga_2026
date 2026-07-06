@@ -42,7 +42,7 @@ afterAll(async () => {
   await pool.query('DELETE FROM condicao_pagamento_parcelas WHERE id_condicao_pagamento = ?', [idCondicao]);
   await pool.query('DELETE FROM condicoes_pagamento WHERE id_condicao_pagamento = ?', [idCondicao]);
   await pool.query("DELETE FROM formas_pagamento WHERE forma_pagamento = 'Forma Jest'");
-  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`);
+  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`).send({ senha: 'admin_teste_123' });
   await pool.end();
 });
 
