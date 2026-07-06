@@ -108,7 +108,7 @@
   <div class="pag" id="paginacao"></div>
 
 <script>
-  const API = window.location.port === '3000' ? window.location.origin : 'http://localhost:3000';
+  const API = KANEKO_API; // definido em auth.js (já carregado acima)
   const TOKEN_KEY = 'ronanshopToken';
 
   // Configuração de cada tabela: campo de ID, endpoint REST, campos somente-leitura, deletável

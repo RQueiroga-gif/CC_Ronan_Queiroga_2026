@@ -16,8 +16,11 @@ beforeAll(async () => {
   await pool.query("INSERT IGNORE INTO unidades_medida (sigla, descricao) VALUES ('UN','Unidade')");
 
   const produto = await request(app).post('/api/produtos').set('Authorization', `Bearer ${token}`)
-    .send({ produto: 'Produto Relatorio Jest', unidade: 'UN', preco_venda: 20, custo_medio: 10, saldo_atual: 100, estoque_minimo: 5 });
+    .send({ produto: 'Produto Relatorio Jest', unidade: 'UN', preco_venda: 20, custo_medio: 10, estoque_minimo: 5 });
   idProduto = produto.body.id_produto;
+  // Produto nasce com saldo_atual=0 — dá entrada via Ajuste de Estoque.
+  await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${token}`)
+    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100 });
 
   const cliente = await request(app).post('/api/clientes').set('Authorization', `Bearer ${token}`)
     .send({
@@ -45,11 +48,11 @@ beforeAll(async () => {
     itens: [{ id_produto: idProduto, quantidade: 2, preco_unitario_aplicado: 20, valor_desconto: 0 }],
   });
 
-  await request(app).delete(`/api/usuarios/${usuarioVendas.body.id_usuario}`).set('Authorization', `Bearer ${token}`);
+  await request(app).delete(`/api/usuarios/${usuarioVendas.body.id_usuario}`).set('Authorization', `Bearer ${token}`).send({ senha: 'admin_teste_123' });
 });
 
 afterAll(async () => {
-  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`);
+  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`).send({ senha: 'admin_teste_123' });
   await request(app).delete(`/api/clientes/${idCliente}`).set('Authorization', `Bearer ${token}`);
   await request(app).delete(`/api/funcionarios/${idFuncionario}`).set('Authorization', `Bearer ${token}`);
   await pool.end();

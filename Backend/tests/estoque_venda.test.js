@@ -24,8 +24,12 @@ beforeAll(async () => {
   await pool.query("INSERT IGNORE INTO unidades_medida (sigla, descricao) VALUES ('UN','Unidade')");
 
   const produto = await request(app).post('/api/produtos').set('Authorization', `Bearer ${tokenAdmin}`)
-    .send({ produto: 'Produto Jest', unidade: 'UN', preco_venda: 10, custo_medio: 5, saldo_atual: 100, estoque_minimo: 5 });
+    .send({ produto: 'Produto Jest', unidade: 'UN', preco_venda: 10, custo_medio: 5, estoque_minimo: 5 });
   idProduto = produto.body.id_produto;
+  // Produto nasce com saldo_atual=0 — dá entrada via Ajuste de Estoque (único jeito de
+  // definir estoque hoje, tanto na criação quanto depois).
+  await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${tokenAdmin}`)
+    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100 });
 
   const cliente = await request(app).post('/api/clientes').set('Authorization', `Bearer ${tokenAdmin}`)
     .send({
@@ -45,10 +49,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${tokenAdmin}`);
+  await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${tokenAdmin}`).send({ senha: 'admin_teste_123' });
   await request(app).delete(`/api/clientes/${idCliente}`).set('Authorization', `Bearer ${tokenAdmin}`);
   await request(app).delete(`/api/funcionarios/${idFuncionario}`).set('Authorization', `Bearer ${tokenAdmin}`);
-  await request(app).delete(`/api/usuarios/${idUsuarioVendas}`).set('Authorization', `Bearer ${tokenAdmin}`);
+  await request(app).delete(`/api/usuarios/${idUsuarioVendas}`).set('Authorization', `Bearer ${tokenAdmin}`).send({ senha: 'admin_teste_123' });
   await pool.end();
 });
 

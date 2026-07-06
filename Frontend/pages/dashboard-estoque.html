@@ -153,18 +153,18 @@
     const MOCK = {
       resumo: { total_produtos:148, produtos_criticos:17, total_estoque:4823 },
       criticos: [
-        { nome_produto:'Teclado Mecânico RGB', saldo_atual:2, estoque_minimo:10 },
-        { nome_produto:'Mouse Gamer 7200 DPI', saldo_atual:0, estoque_minimo:5  },
-        { nome_produto:'Cabo HDMI 2m',         saldo_atual:1, estoque_minimo:15 },
-        { nome_produto:'Headset USB 7.1',      saldo_atual:3, estoque_minimo:8  },
-        { nome_produto:'Webcam Full HD',        saldo_atual:0, estoque_minimo:6  },
+        { produto:'Teclado Mecânico RGB', saldo_atual:2, estoque_minimo:10 },
+        { produto:'Mouse Gamer 7200 DPI', saldo_atual:0, estoque_minimo:5  },
+        { produto:'Cabo HDMI 2m',         saldo_atual:1, estoque_minimo:15 },
+        { produto:'Headset USB 7.1',      saldo_atual:3, estoque_minimo:8  },
+        { produto:'Webcam Full HD',        saldo_atual:0, estoque_minimo:6  },
       ],
       movimentos: [
-        { nome_produto:'Monitor 24" IPS',      tipo:'ENTRADA', quantidade:20, data_movimento:'2026-06-15' },
-        { nome_produto:'Teclado Mecânico RGB', tipo:'SAÍDA',   quantidade:3,  data_movimento:'2026-06-14' },
-        { nome_produto:'Cadeira Gamer Pro',    tipo:'ENTRADA', quantidade:5,  data_movimento:'2026-06-13' },
-        { nome_produto:'Mouse Gamer 7200 DPI', tipo:'SAÍDA',   quantidade:4,  data_movimento:'2026-06-12' },
-        { nome_produto:'SSD 500GB NVMe',       tipo:'AJUSTE',  quantidade:10, data_movimento:'2026-06-11' },
+        { produto:'Monitor 24" IPS',      tipo_movimento:'ENTRADA', quantidade:20, data_inclusao:'2026-06-15' },
+        { produto:'Teclado Mecânico RGB', tipo_movimento:'SAIDA',   quantidade:3,  data_inclusao:'2026-06-14' },
+        { produto:'Cadeira Gamer Pro',    tipo_movimento:'ENTRADA', quantidade:5,  data_inclusao:'2026-06-13' },
+        { produto:'Mouse Gamer 7200 DPI', tipo_movimento:'SAIDA',   quantidade:4,  data_inclusao:'2026-06-12' },
+        { produto:'SSD 500GB NVMe',       tipo_movimento:'AJUSTE',  quantidade:10, data_inclusao:'2026-06-11' },
       ],
     };
 
@@ -191,7 +191,7 @@
       const tb = document.getElementById('kTbCriticos');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="4" class="ke-empty">Nenhum produto em risco.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.nome_produto ?? '—'}</td>
+        <td>${r.produto ?? '—'}</td>
         <td style="font-weight:600">${FMT(r.saldo_atual)}</td>
         <td style="color:var(--muted)">${FMT(r.estoque_minimo)}</td>
         <td>${stockBadge(r.saldo_atual, r.estoque_minimo)}</td></tr>`).join('');
@@ -201,13 +201,13 @@
       const tb = document.getElementById('kTbMovimentos');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="4" class="ke-empty">Sem movimentos recentes.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => {
-        const tipo = String(r.tipo ?? '').toUpperCase();
-        const cor  = tipo==='ENTRADA' ? 'color:var(--success)' : tipo==='SAÍDA' ? 'color:var(--danger)' : 'color:var(--muted)';
+        const tipo = String(r.tipo_movimento ?? '').toUpperCase();
+        const cor  = tipo==='ENTRADA' ? 'color:var(--success)' : tipo==='SAIDA' ? 'color:var(--danger)' : 'color:var(--muted)';
         return `<tr>
-          <td>${r.nome_produto ?? '—'}</td>
+          <td>${r.produto ?? '—'}</td>
           <td style="${cor};font-weight:600">${tipo}</td>
           <td>${FMT(r.quantidade)}</td>
-          <td>${DT(r.data_movimento ?? r.created_at)}</td></tr>`;
+          <td>${DT(r.data_inclusao)}</td></tr>`;
       }).join('');
     }
 
@@ -224,7 +224,7 @@
         renderResumo(resumo, zerados);
         renderCriticos(criticos);
         try {
-          const mv = await kanekoFetch('/api/estoque/movimentos?limit=10');
+          const mv = await kanekoFetch('/api/estoque/movimentos-recentes?limit=10');
           renderMovimentos(mv?.data ?? mv ?? []);
         } catch { renderMovimentos([]); }
       } catch {

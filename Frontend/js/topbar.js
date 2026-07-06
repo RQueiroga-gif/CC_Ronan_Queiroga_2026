@@ -212,8 +212,8 @@ function kanekoFiltrarTopnavPrincipal() {
     'menu-link-paises':          kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
     'menu-link-estados':         kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
     'menu-link-cidades':         kanekoTemTopbar(perfil, 'cadastros',  'localidades'),
-    'menu-contas-pagar':         kanekoTemTopbar(perfil, 'financeiro', 'contasPagar'),
-    'menu-contas-receber':       kanekoTemTopbar(perfil, 'financeiro', 'contasReceber'),
+    'menu-link-contasPagar':     kanekoTemTopbar(perfil, 'financeiro', 'contasPagar'),
+    'menu-link-contasReceber':   kanekoTemTopbar(perfil, 'financeiro', 'contasReceber'),
     'menu-link-condicoesPagamento': kanekoTemTopbar(perfil, 'financeiro', 'condicoesPagamento'),
     'menu-link-fornecedores':    kanekoTemTopbar(perfil, 'cadastros',  'fornecedores'),
     'menu-link-produtos':        kanekoTemTopbar(perfil, 'cadastros',  'produtos'),
@@ -223,9 +223,6 @@ function kanekoFiltrarTopnavPrincipal() {
     'menu-link-orcamentos':      kanekoTemTopbar(perfil, 'operacoes',  'orcamentos'),
     'menu-link-pedidosCompra':   kanekoTemTopbar(perfil, 'operacoes',  'pedidosCompra'),
     'menu-link-pedidos':         kanekoTemTopbar(perfil, 'operacoes',  'vendas'),
-    'menu-link-dre':             kanekoTemTopbar(perfil, 'financeiro', 'contasPagar'),
-    'menu-link-metas':           kanekoTemTopbar(perfil, 'sistema',    'relatorios'),
-    'menu-link-tokens':          kanekoTemTopbar(perfil, 'sistema',    'usuarios'),
   };
 
   Object.entries(mapa).forEach(([id, visivel]) => {

@@ -1,4 +1,12 @@
-const API_BASE_URL = window.location.port === '3000' ? window.location.origin : 'http://localhost:3000';
+// Mesma lógica e mesma constante de auth.js (carregado antes deste arquivo) — ver o
+// comentário lá para o porquê do fallback de porta.
+const API_BASE_URL = (() => {
+  const { protocol, hostname, port } = window.location;
+  if (protocol === 'file:' || port === '5500' || port === '5501') {
+    return `http://${hostname || 'localhost'}:${KANEKO_BACKEND_FALLBACK_PORT}`;
+  }
+  return window.location.origin;
+})();
 const authStorageKey  = 'ronanshopAuth';
 const tokenStorageKey = 'ronanshopToken';
 const themeKey        = 'ronanshopTheme';
@@ -7,7 +15,8 @@ let currentUser = null;
 const appState = {
   produtos: [], fornecedores: [], clientes: [], vendas: [],
   funcionarios: [], paises: [], estados: [], cidades: [],
-  cargos: [], perfis: [], usuarios: [], metas: []
+  cargos: [], perfis: [], usuarios: [], metas: [],
+  marcas: [], grupos: []
 };
 
 // Controle de paginação por entidade
@@ -100,7 +109,14 @@ async function checkAuth() {
     carregarDados();
     const _sec = new URLSearchParams(window.location.search).get('section');
     if (_sec) setTimeout(() => _navegarParaSecao(_sec), 500);
-  } catch {
+  } catch (err) {
+    // Falha de conectividade (servidor fora do ar, rede instável) não é o mesmo que sessão
+    // inválida — não apaga o token local, senão um blip de rede derruba o usuário à toa.
+    if (String(err?.message || '').startsWith('Não foi possível conectar')) {
+      showToast(err.message, 'error');
+      showLoginScreen();
+      return;
+    }
     logout();
     showLoginScreen();
   }
@@ -547,6 +563,11 @@ function fecharModalAtivoComProtecao() {
     ['modalCadastroCondicaoPagamento', () => fecharModalCadastroCondicaoPagamento()],
     ['modalCadastroUsuario', () => fecharModalCadastroUsuario()],
     ['modalCadastroCliente', () => fecharModalCadastroCliente()],
+    // Lupa de Marca/Grupo abre em cima do modal de Produto — checar do mais aninhado.
+    ['modalBuscaMarca', () => fecharModalBuscaMarca()],
+    ['modalCadastroMarca', () => fecharModalCadastroMarca()],
+    ['modalBuscaGrupo', () => fecharModalBuscaGrupo()],
+    ['modalCadastroGrupo', () => fecharModalCadastroGrupo()],
     ['modalCadastroProduto', () => fecharModalCadastroProduto()],
     ['modalCadastroFornecedor', () => fecharModalCadastroFornecedor()],
     ['modalNovaVenda', () => fecharModalNovaVenda()],
@@ -627,6 +648,7 @@ function aplicarRBAC() {
     'menu-link-paises':       isSupervisor,
     'menu-link-estados':      isSupervisor,
     'menu-link-cidades':      isSupervisor,
+    'menu-item-backup':       isAdmin,
   };
   Object.entries(menuMap).forEach(([id, visible]) => {
     const el = document.getElementById(id);
@@ -954,12 +976,15 @@ function setTableLoading(tbodyId, cols, linhas = 5) {
 
 const _SECAO_TITULOS = {
   estoque: 'Estoque', produtos: 'Produtos', vendas: 'Vendas / NF-e',
+  marcas: 'Marcas', grupos: 'Grupos / Categorias',
+  caixa: 'Caixa',
   pedidos: 'Pedidos', clientes: 'Clientes', fornecedores: 'Fornecedores',
   colaboradores: 'Colaboradores', usuarios: 'Usuários',
   paises: 'Países', estados: 'Estados', cidades: 'Cidades',
   contasPagar: 'Contas a Pagar', contasReceber: 'Contas a Receber', relatorios: 'Relatórios',
-  metas: 'Metas / KPIs', tokens: 'Tokens de API', condicoesPagamento: 'Condições de Pagamento',
-  orcamentos: 'Orçamentos', pedidosCompra: 'Pedidos de Compra', dre: 'DRE / Fluxo de Caixa',
+  condicoesPagamento: 'Condições de Pagamento',
+  orcamentos: 'Orçamentos', pedidosCompra: 'Pedidos de Compra',
+  backup: 'Backup',
 };
 
 // Permissões por seção — [grupo, subitem] para kanekoTemTopbar
@@ -968,6 +993,8 @@ const _PERM_SECAO = {
   fornecedores:  ['cadastros',  'fornecedores'],
   colaboradores: ['sistema',    'colaboradores'],
   produtos:      ['cadastros',  'produtos'],
+  marcas:        ['cadastros',  'produtos'],
+  grupos:        ['cadastros',  'produtos'],
   paises:        ['cadastros',  'localidades'],
   estados:       ['cadastros',  'localidades'],
   cidades:       ['cadastros',  'localidades'],
@@ -976,22 +1003,20 @@ const _PERM_SECAO = {
   estoque:       ['operacoes',  'estoque'],
   contasPagar:   ['financeiro', 'contasPagar'],
   contasReceber: ['financeiro', 'contasReceber'],
+  caixa:         ['operacoes',  'caixa'],
   condicoesPagamento: ['financeiro', 'condicoesPagamento'],
   relatorios:    ['sistema',    'relatorios'],
   usuarios:      ['sistema',    'usuarios'],
-  metas:         ['sistema',    'relatorios'],
-  tokens:        ['sistema',    'usuarios'],
   orcamentos:    ['operacoes',  'orcamentos'],
   pedidosCompra: ['operacoes',  'pedidosCompra'],
-  dre:           ['financeiro', 'contasPagar'],
 };
 
 // Seções por grupo de topnav
 const _GRUPO_SECOES = {
-  cadastros:  ['paises', 'estados', 'cidades', 'clientes', 'fornecedores', 'produtos'],
+  cadastros:  ['paises', 'estados', 'cidades', 'clientes', 'fornecedores', 'produtos', 'marcas', 'grupos'],
   operacoes:  ['orcamentos', 'pedidos', 'vendas', 'pedidosCompra', 'estoque'],
-  financeiro: ['contasPagar', 'contasReceber', 'dre', 'condicoesPagamento'],
-  sistema:    ['colaboradores', 'relatorios', 'usuarios', 'metas', 'tokens'],
+  financeiro: ['contasPagar', 'contasReceber', 'condicoesPagamento'],
+  sistema:    ['colaboradores', 'relatorios', 'usuarios'],
 };
 
 const _GRUPO_TITULOS = {
@@ -1000,11 +1025,11 @@ const _GRUPO_TITULOS = {
 };
 
 const _SECAO_GRUPO = {
-  clientes: 'cadastros', fornecedores: 'cadastros', produtos: 'cadastros',
+  clientes: 'cadastros', fornecedores: 'cadastros', produtos: 'cadastros', marcas: 'cadastros', grupos: 'cadastros',
   paises: 'cadastros', estados: 'cadastros', cidades: 'cadastros',
   pedidos: 'operacoes', vendas: 'operacoes', estoque: 'operacoes', orcamentos: 'operacoes', pedidosCompra: 'operacoes',
-  contasPagar: 'financeiro', contasReceber: 'financeiro', dre: 'financeiro', condicoesPagamento: 'financeiro',
-  colaboradores: 'sistema', relatorios: 'sistema', usuarios: 'sistema', metas: 'sistema', tokens: 'sistema',
+  contasPagar: 'financeiro', contasReceber: 'financeiro', condicoesPagamento: 'financeiro',
+  colaboradores: 'sistema', relatorios: 'sistema', usuarios: 'sistema',
 };
 
 function toggleGrupo(id) {
@@ -1061,7 +1086,7 @@ function toggleTopnavGrupo(name) {
 
 function _setTopbarSecao(nome) {
   const el = document.getElementById('topbarSecaoNome');
-  if (el) el.textContent = nome || 'Dashboard';
+  if (el) el.textContent = nome || '';
 }
 
 function _abrirPainel(secao, titulo) {
@@ -1204,13 +1229,13 @@ function _navegarParaSecao(secao) {
     contasReceber: () => carregarContasReceber(),
     condicoesPagamento: () => { carregarFormasPagamento(); carregarCondicoesPagamento(); },
     relatorios:    () => { carregarAtividades(); carregarAuditoria(); carregarRelatorioVendas(); },
-    metas:         () => carregarMetas(),
-    tokens:        () => carregarTokens(),
     orcamentos:    () => carregarOrcamentos(),
     pedidosCompra: () => carregarPedidosCompra(),
-    dre:           () => { _inicDreSelects(); carregarDRE(); carregarFluxoCaixa(); },
+    caixa:         () => carregarResumoCaixa(),
     estoque:       () => carregarProdutos().then(renderizarEstoque),
     produtos:      () => carregarProdutos().then(() => { renderizarProdutosTabela(); renderizarEstoque(); }),
+    marcas:        () => carregarMarcasGrupos(),
+    grupos:        () => carregarMarcasGrupos(),
     vendas:        () => carregarVendas().then(renderizarSalesHistory),
   };
   if (loadAcoes[secao]) loadAcoes[secao]();
@@ -1324,6 +1349,182 @@ async function carregarVendas(page) {
     appState.vendas = res.data;
     paginacao.vendas.total = res.total;
   } catch (e) { console.error(e); }
+}
+
+let _caixaResumoAtual = null;
+
+async function carregarResumoCaixa() {
+  try {
+    const data = await fetchJson(`${API_BASE_URL}/api/caixa/resumo`);
+    _caixaResumoAtual = data;
+    const resumo = document.getElementById('caixaResumo');
+    const movimentos = document.getElementById('caixaMovimentos');
+    if (resumo) {
+      const caixa = data.caixa;
+      resumo.innerHTML = `
+        <div class="card" style="padding:14px">
+          <div class="dash-label">Status</div>
+          <div style="font-size:1.05rem;font-weight:700">${caixa ? (caixa.status === 'ABERTO' ? 'Aberto' : 'Fechado') : 'Sem caixa'}</div>
+        </div>
+        <div class="card" style="padding:14px">
+          <div class="dash-label">Valor inicial</div>
+          <div style="font-size:1.05rem;font-weight:700">${formatCurrency(caixa?.valor_inicial || 0)}</div>
+        </div>
+        <div class="card" style="padding:14px">
+          <div class="dash-label">Valor atual</div>
+          <div style="font-size:1.05rem;font-weight:700">${formatCurrency(data.valor_atual || 0)}</div>
+        </div>
+        <div class="card" style="padding:14px">
+          <div class="dash-label">Movimentos</div>
+          <div style="font-size:1.05rem;font-weight:700">${data.qtd_movimentos || 0}</div>
+        </div>`;
+    }
+    if (movimentos) {
+      movimentos.innerHTML = !data.movimentos?.length
+        ? '<div style="padding:16px;color:var(--muted)">Nenhum movimento registrado.</div>'
+        : `<table class="table">
+            <thead><tr><th>Tipo</th><th>Descrição</th><th>Forma de Pagamento</th><th>Venda</th><th>Valor</th></tr></thead>
+            <tbody>${data.movimentos.map((m) => `<tr>
+              <td>${escapeHtml(m.tipo)}</td>
+              <td>${escapeHtml(m.descricao || '—')}</td>
+              <td>${escapeHtml(m.forma_pagamento || '—')}</td>
+              <td>${m.id_venda ? `#${escapeHtml(String(m.id_venda))}` : '—'}</td>
+              <td>${formatCurrency(m.valor)}</td>
+            </tr>`).join('')}</tbody>
+          </table>`;
+    }
+    const aberto = Boolean(data.caixa_aberta);
+    const btnAbrir = document.getElementById('btnAbrirCaixa');
+    const btnFechar = document.getElementById('btnFecharCaixa');
+    const btnMovimento = document.getElementById('btnNovoMovimentoCaixa');
+    if (btnAbrir)    btnAbrir.style.display    = aberto ? 'none' : '';
+    if (btnFechar)   btnFechar.style.display   = aberto ? '' : 'none';
+    if (btnMovimento) btnMovimento.style.display = aberto ? '' : 'none';
+  } catch (err) {
+    console.error(err);
+    showToast(err.message || 'Erro ao carregar caixa', 'error');
+  }
+}
+
+// ─── ABRIR CAIXA ───────────────────────────────────────────────────────────────
+
+function abrirCaixaModal() {
+  document.getElementById('caixaValorInicial').value = '';
+  document.getElementById('caixaAberturaObs').value = '';
+  document.getElementById('modalAbrirCaixa').style.display = 'flex';
+  marcarModalComoLimpo('modalAbrirCaixa');
+}
+function fecharModalAbrirCaixa(force = false) {
+  return fecharModalFormulario('modalAbrirCaixa', { force });
+}
+async function confirmarAbrirCaixa(event) {
+  event.preventDefault();
+  const valorInicial = parseFloat(document.getElementById('caixaValorInicial').value || '0');
+  const observacoes = document.getElementById('caixaAberturaObs').value.trim() || null;
+  if (!Number.isFinite(valorInicial) || valorInicial < 0) {
+    showToast('Informe um valor inicial válido', 'error');
+    return;
+  }
+  await withLoading(event, async () => {
+    try {
+      await fetchJson(`${API_BASE_URL}/api/caixa/abrir`, {
+        method: 'POST',
+        body: JSON.stringify({ valor_inicial: valorInicial, observacoes }),
+      });
+      showToast('Caixa aberto com sucesso');
+      fecharModalAbrirCaixa(true);
+      await carregarResumoCaixa();
+    } catch (err) { showToast(err.message || 'Erro ao abrir caixa', 'error'); }
+  });
+}
+
+// ─── FECHAR CAIXA (com conferência) ────────────────────────────────────────────
+
+function abrirModalFecharCaixa() {
+  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
+  document.getElementById('caixaValorEsperado').textContent = formatCurrency(esperado);
+  document.getElementById('caixaValorContado').value = '';
+  document.getElementById('caixaDiferenca').textContent = formatCurrency(0);
+  document.getElementById('caixaFechamentoObs').value = '';
+  document.getElementById('modalFecharCaixa').style.display = 'flex';
+  marcarModalComoLimpo('modalFecharCaixa');
+}
+function fecharModalFecharCaixa(force = false) {
+  return fecharModalFormulario('modalFecharCaixa', { force });
+}
+function _atualizarDiferencaCaixa() {
+  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
+  const contado = parseFloat(document.getElementById('caixaValorContado').value || '0');
+  const diferenca = (Number.isFinite(contado) ? contado : 0) - esperado;
+  const el = document.getElementById('caixaDiferenca');
+  el.textContent = formatCurrency(diferenca);
+  el.style.color = diferenca < 0 ? 'var(--danger)' : diferenca > 0 ? 'var(--success)' : '';
+}
+async function confirmarFecharCaixa(event) {
+  event.preventDefault();
+  const valorContado = parseFloat(document.getElementById('caixaValorContado').value || '');
+  const observacoes = document.getElementById('caixaFechamentoObs').value.trim() || null;
+  if (!Number.isFinite(valorContado) || valorContado < 0) {
+    showToast('Informe o valor contado em caixa', 'error');
+    return;
+  }
+  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
+  const diferenca = valorContado - esperado;
+  if (Math.abs(diferenca) >= 0.01) {
+    const sinal = diferenca > 0 ? 'sobra' : 'falta';
+    const ok = await confirmarAcao(
+      `Há uma diferença de ${formatCurrency(Math.abs(diferenca))} (${sinal}) entre o valor contado e o esperado pelo sistema. Fechar mesmo assim?`,
+      'Confirmar Fechamento'
+    );
+    if (!ok) return;
+  }
+  await withLoading(event, async () => {
+    try {
+      await fetchJson(`${API_BASE_URL}/api/caixa/fechar`, {
+        method: 'POST',
+        body: JSON.stringify({ valor_contado: valorContado, observacoes }),
+      });
+      showToast('Caixa fechado com sucesso');
+      fecharModalFecharCaixa(true);
+      await carregarResumoCaixa();
+    } catch (err) { showToast(err.message || 'Erro ao fechar caixa', 'error'); }
+  });
+}
+
+// ─── SANGRIA / SUPRIMENTO ──────────────────────────────────────────────────────
+
+function abrirModalMovimentoCaixa() {
+  document.getElementById('movCaixaTipo').value = 'SAIDA';
+  document.getElementById('movCaixaValor').value = '';
+  document.getElementById('movCaixaMotivo').value = '';
+  document.getElementById('modalMovimentoCaixa').style.display = 'flex';
+  marcarModalComoLimpo('modalMovimentoCaixa');
+}
+function fecharModalMovimentoCaixa(force = false) {
+  return fecharModalFormulario('modalMovimentoCaixa', { force });
+}
+async function confirmarMovimentoCaixa(event) {
+  event.preventDefault();
+  const tipo = document.getElementById('movCaixaTipo').value;
+  const valor = parseFloat(document.getElementById('movCaixaValor').value || '0');
+  const motivo = document.getElementById('movCaixaMotivo').value.trim();
+  if (!Number.isFinite(valor) || valor <= 0) {
+    showToast('Informe um valor válido', 'error');
+    return;
+  }
+  const rotulo = tipo === 'ENTRADA' ? 'Suprimento' : 'Sangria';
+  const descricao = motivo ? `${rotulo}: ${motivo}` : rotulo;
+  await withLoading(event, async () => {
+    try {
+      await fetchJson(`${API_BASE_URL}/api/caixa/movimentos`, {
+        method: 'POST',
+        body: JSON.stringify({ tipo, valor, descricao }),
+      });
+      showToast('Movimento registrado');
+      fecharModalMovimentoCaixa(true);
+      await carregarResumoCaixa();
+    } catch (err) { showToast(err.message || 'Erro ao registrar movimento', 'error'); }
+  });
 }
 
 function renderizarPaginacao(entidade, tbodyId, fnAnterior, fnProxima) {
@@ -1532,6 +1733,42 @@ function renderizarDashboard() {
         <span class="dash-metric-trend ${qtdReceber > 0 ? 'up' : 'flat'}">${qtdReceber} parcela${qtdReceber !== 1 ? 's' : ''}</span>
       </div>` : ''}`;
   }
+
+  // ── M5: Contas a Pagar × a Receber (rosca) ───────────────────────────────
+  const pagarTotal   = parseFloat(r?.contas_pagar_pendentes?.total || 0);
+  const receberTotal = parseFloat(r?.contas_receber_pendentes?.total || 0);
+  const segContas = [
+    { value: pagarTotal,   color: 'var(--danger)',  label: 'A Pagar' },
+    { value: receberTotal, color: 'var(--success)', label: 'A Receber' },
+  ];
+  const donutContasEl = document.getElementById('donutContas');
+  if (donutContasEl) donutContasEl.innerHTML = _drawDonut(segContas, 100, 16);
+  const legendaContasEl = document.getElementById('legendaContas');
+  if (legendaContasEl) legendaContasEl.innerHTML = _legendaDonut(segContas, formatCurrency);
+
+  // ── M6: Vendas por categoria (barras) ────────────────────────────────────
+  const chartGrupoEl = document.getElementById('chartVendasGrupo');
+  if (chartGrupoEl) {
+    const porGrupo = (r?.vendas_por_grupo || []).map((g) => ({ v: parseFloat(g.total || 0), label: g.grupo }));
+    chartGrupoEl.innerHTML = porGrupo.length ? _drawBars(porGrupo, 300, 90) : '';
+  }
+
+  // ── M7: Estoque por status (rosca) ───────────────────────────────────────
+  const zerados   = appState.produtos.filter((p) => parseFloat(p.saldo_atual || 0) <= 0).length;
+  const criticosEstoque = appState.produtos.filter((p) => {
+    const saldo = parseFloat(p.saldo_atual || 0);
+    return saldo > 0 && saldo <= parseFloat(p.estoque_minimo || 0);
+  }).length;
+  const saudaveis = Math.max(0, appState.produtos.length - zerados - criticosEstoque);
+  const segEstoque = [
+    { value: saudaveis,      color: 'var(--success)', label: 'Saudável' },
+    { value: criticosEstoque, color: 'var(--warning)', label: 'Crítico' },
+    { value: zerados,        color: 'var(--danger)',  label: 'Zerado' },
+  ];
+  const donutEstoqueEl = document.getElementById('donutEstoque');
+  if (donutEstoqueEl) donutEstoqueEl.innerHTML = _drawDonut(segEstoque, 100, 16);
+  const legendaEstoqueEl = document.getElementById('legendaEstoque');
+  if (legendaEstoqueEl) legendaEstoqueEl.innerHTML = _legendaDonut(segEstoque, (v) => `${v} un.`);
 }
 
 function _renderizarDashPerfil(perfil) {
@@ -1998,6 +2235,43 @@ function _drawBars(data, w, h) {
   }).join('');
 }
 
+// Gráfico de rosca (donut) em SVG puro — mesma técnica dos gauges do dashboard
+// (círculos concêntricos com stroke-dasharray), só que com vários segmentos coloridos
+// em vez de um único valor percentual.
+function _drawDonut(segments, size = 100, strokeWidth = 16) {
+  const total = segments.reduce((s, seg) => s + Math.max(0, seg.value), 0);
+  const r = (size - strokeWidth) / 2;
+  const circ = 2 * Math.PI * r;
+  const cx = size / 2, cy = size / 2;
+  if (total <= 0) {
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:var(--border)" stroke-width="${strokeWidth}"/>`;
+  }
+  let acumulado = 0;
+  const arcos = segments.filter((seg) => seg.value > 0).map((seg) => {
+    const frac = seg.value / total;
+    const dash = (frac * circ).toFixed(1);
+    const offset = (-acumulado * circ).toFixed(1);
+    acumulado += frac;
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:${seg.color}" stroke-width="${strokeWidth}"
+      stroke-dasharray="${dash} ${circ.toFixed(1)}" stroke-dashoffset="${offset}"
+      transform="rotate(-90 ${cx} ${cy})"><title>${escapeHtml(seg.label)}</title></circle>`;
+  });
+  return arcos.join('');
+}
+
+// Legenda simples (bolinha colorida + rótulo + valor) para acompanhar um _drawDonut.
+function _legendaDonut(segments, formatarValor) {
+  const total = segments.reduce((s, seg) => s + Math.max(0, seg.value), 0);
+  return segments.map((seg) => {
+    const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+    return `<div class="dash-legend-item">
+      <span class="dash-legend-dot" style="background:${seg.color}"></span>
+      <span class="dash-legend-label">${escapeHtml(seg.label)}</span>
+      <span class="dash-legend-val">${formatarValor ? formatarValor(seg.value) : seg.value} (${pct}%)</span>
+    </div>`;
+  }).join('');
+}
+
 // ─── RELATÓRIOS ────────────────────────────────────────────────────────────────
 
 function mostrarDetalhesRelatorio(tipo) {
@@ -2106,8 +2380,12 @@ function mostrarDetalhesRelatorio(tipo) {
 function renderizarEstoque() {
   const tbody = document.getElementById('inventoryBody');
   if (!tbody) return;
-  if (!appState.produtos.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum produto cadastrado</td></tr>'; _atualizarResumoEstoque(); return; }
-  tbody.innerHTML = appState.produtos.map((p) => {
+  // Produto com baixa dada (INATIVO) não deve aparecer na tela de Estoque — ela é sobre
+  // o inventário ativo; para vê-lo/reativá-lo, use a tela de Produtos.
+  const lista = (appState.produtos || []).filter((p) => p.status !== 'INATIVO');
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum produto ativo em estoque</td></tr>'; _atualizarResumoEstoque(); return; }
+  const podeExcluir = ['ADMIN','SUPERVISOR','ESTOQUE'].includes(currentUser?.perfil);
+  tbody.innerHTML = lista.map((p) => {
     const s = parseFloat(p.saldo_atual||0), m = parseFloat(p.estoque_minimo||0);
     const cls  = s > m*2 ? 'success' : s > m ? 'warning' : 'danger';
     const txt  = s > m*2 ? 'Normal'  : s > m ? 'Atenção' : 'Crítico';
@@ -2117,7 +2395,11 @@ function renderizarEstoque() {
       <td>${formatCurrency(p.preco_venda)}</td>
       <td>${escapeHtml(String(s))} un.<div class="progress"><div style="width:${Math.min((s/Math.max(m*3,1))*100,100)}%"></div></div></td>
       <td><span class="status ${cls}">${txt}</span></td>
-      <td><button class="btn-icon" onclick="mostrarMovimentosEstoque(${p.id_produto})" title="Histórico de movimentos">📋 Kardex</button></td>
+      <td style="white-space:nowrap">
+        <button class="btn-icon" onclick="mostrarMovimentosEstoque(${p.id_produto})" title="Histórico de movimentos">📋 Kardex</button>
+        ${podeExcluir ? `<button class="btn-icon" onclick="darBaixaProduto(${p.id_produto})" title="Inativa o produto sem apagar o histórico">📤 Dar Baixa</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirProduto(${p.id_produto})">🗑 Apagar</button>` : ''}
+      </td>
     </tr>`;
   }).join('');
   _atualizarResumoEstoque();
@@ -2142,6 +2424,9 @@ function renderizarProdutosTabela() {
       <td>${escapeHtml(p.status||'ATIVO')}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         ${podeEditar ? `<button class="btn-icon" onclick="editarProduto(${p.id_produto})">✏️ Editar</button>
+        ${p.status === 'INATIVO'
+          ? `<button class="btn-icon" onclick="reativarProduto(${p.id_produto})">↩️ Reativar</button>`
+          : `<button class="btn-icon" onclick="darBaixaProduto(${p.id_produto})" title="Inativa o produto sem apagar o histórico">📤 Dar Baixa</button>`}
         <button class="btn-icon btn-danger-icon" onclick="excluirProduto(${p.id_produto})">🗑 Apagar</button>` : ''}
       </td>
     </tr>`;
@@ -2165,7 +2450,7 @@ async function cadastrarProduto(event) {
       produto:        document.getElementById('descProd').value,
       unidade:        document.getElementById('undProd').value,
       preco_venda:    parseFloat(document.getElementById('precoVendaProd').value||0),
-      saldo_atual:    parseFloat(document.getElementById('saldoProdCad').value||0),
+      custo_medio:    parseFloat(document.getElementById('precoCustoProd').value||0),
       estoque_minimo: parseFloat(document.getElementById('estoqueMinimoInput').value||0),
       codigo_barras:  document.getElementById('codBarrasProd').value || null,
       id_marca:       parseInt(document.getElementById('marcaProd')?.value||0) || null,
@@ -2174,7 +2459,7 @@ async function cadastrarProduto(event) {
     };
     try {
       await fetchJson(`${API_BASE_URL}/api/produtos`, { method: 'POST', body: JSON.stringify(dados) });
-      showToast('Produto cadastrado com sucesso!');
+      showToast('Produto cadastrado! Para dar entrada no estoque, use Estoque → Ajuste de Estoque.');
       fecharModalCadastroProduto(true);
       await carregarProdutos();
       renderizarProdutosTabela();
@@ -2187,9 +2472,10 @@ async function cadastrarProduto(event) {
 
 async function excluirProduto(id_produto) {
   const p = appState.produtos.find((x) => x.id_produto === id_produto);
-  if (!(await confirmarAcao(`Excluir produto "${p ? p.produto : id_produto}"? Esta ação não pode ser desfeita.`, 'Excluir Produto'))) return;
+  const senha = await confirmarAcaoComSenha(`Excluir produto "${p ? p.produto : id_produto}"? Esta ação não pode ser desfeita.`, 'Excluir Produto');
+  if (!senha) return;
   try {
-    await fetchJson(`${API_BASE_URL}/api/produtos/${id_produto}`, { method: 'DELETE' });
+    await fetchJson(`${API_BASE_URL}/api/produtos/${id_produto}`, { method: 'DELETE', body: JSON.stringify({ senha }) });
     showToast('Produto removido!');
     await carregarProdutos();
     renderizarProdutosTabela();
@@ -2197,6 +2483,41 @@ async function excluirProduto(id_produto) {
     renderizarSelectProdutos();
     renderizarDashboard();
   } catch (err) { showToast(err.message || 'Erro ao remover produto', 'error'); }
+}
+
+// "Dar baixa": alternativa a excluir quando o produto já tem histórico (venda,
+// estoque, pedido de compra) e por isso não pode ser removido de verdade — inativa
+// o produto (some das telas de venda/orçamento/estoque), preservando o histórico.
+async function darBaixaProduto(id_produto) {
+  const p = appState.produtos.find((x) => x.id_produto === id_produto);
+  const senha = await confirmarAcaoComSenha(
+    `Dar baixa no produto "${p ? p.produto : id_produto}"? Ele deixa de aparecer em vendas, orçamentos e estoque, mas o histórico é mantido.`,
+    'Dar Baixa no Produto'
+  );
+  if (!senha) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/produtos/${id_produto}/baixa`, { method: 'POST', body: JSON.stringify({ senha }) });
+    showToast('Baixa realizada — produto inativado!');
+    await carregarProdutos();
+    renderizarProdutosTabela();
+    renderizarEstoque();
+    renderizarSelectProdutos();
+    renderizarDashboard();
+  } catch (err) { showToast(err.message || 'Erro ao dar baixa no produto', 'error'); }
+}
+
+async function reativarProduto(id_produto) {
+  const p = appState.produtos.find((x) => x.id_produto === id_produto);
+  if (!(await confirmarAcao(`Reativar o produto "${p ? p.produto : id_produto}"? Ele volta a aparecer em vendas, orçamentos e estoque.`, 'Reativar Produto'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/produtos/${id_produto}/reativar`, { method: 'POST' });
+    showToast('Produto reativado!');
+    await carregarProdutos();
+    renderizarProdutosTabela();
+    renderizarEstoque();
+    renderizarSelectProdutos();
+    renderizarDashboard();
+  } catch (err) { showToast(err.message || 'Erro ao reativar produto', 'error'); }
 }
 
 // ─── FORNECEDORES ──────────────────────────────────────────────────────────────
@@ -2387,32 +2708,245 @@ async function cadastrarCliente(event) {
 
 async function abrirModalCadastroProduto() {
   document.getElementById('modalCadastroProduto').style.display = 'flex';
-  await _popularSelectsMarcasGrupos();
+  await carregarMarcasGrupos();
   marcarModalComoLimpo('modalCadastroProduto');
 }
 
-async function _popularSelectsMarcasGrupos() {
+// ─── MARCAS E GRUPOS/CATEGORIAS ─────────────────────────────────────────────────
+// Usado tanto pela tela de cadastro de Marcas/Grupos quanto pelos selects do
+// formulário de Produto (que reaproveitam os mesmos dados já carregados).
+
+async function carregarMarcasGrupos() {
   try {
     const [marcas, grupos] = await Promise.all([
       fetchJson(`${API_BASE_URL}/api/marcas`),
       fetchJson(`${API_BASE_URL}/api/grupos`),
     ]);
-    const selM = document.getElementById('marcaProd');
-    const selG = document.getElementById('grupoProd');
-    if (selM && marcas?.length) {
-      const cur = selM.value;
-      selM.innerHTML = '<option value="">— Selecione —</option>' +
-        marcas.map((m) => `<option value="${m.id_marca}">${escapeHtml(m.marca)}</option>`).join('');
-      if (cur) selM.value = cur;
-    }
-    if (selG && grupos?.length) {
-      const cur = selG.value;
-      selG.innerHTML = '<option value="">— Selecione —</option>' +
-        grupos.map((g) => `<option value="${g.id_grupo}">${escapeHtml(g.grupo)}</option>`).join('');
-      if (cur) selG.value = cur;
-    }
-  } catch { /* silencioso — campos opcionais */ }
+    appState.marcas = marcas || [];
+    appState.grupos = grupos || [];
+  } catch (e) { console.error('Erro ao carregar marcas/grupos:', e); }
+  renderizarMarcasTabela();
+  renderizarGruposTabela();
+  _popularSelectsMarcasGrupos();
 }
+
+function _popularSelectsMarcasGrupos() {
+  const selM = document.getElementById('marcaProd');
+  const selG = document.getElementById('grupoProd');
+  if (selM) {
+    const cur = selM.value;
+    selM.innerHTML = '<option value="">— Selecione —</option>' +
+      (appState.marcas || []).map((m) => `<option value="${m.id_marca}">${escapeHtml(m.marca)}</option>`).join('');
+    if (cur) selM.value = cur;
+  }
+  if (selG) {
+    const cur = selG.value;
+    selG.innerHTML = '<option value="">— Selecione —</option>' +
+      (appState.grupos || []).map((g) => `<option value="${g.id_grupo}">${escapeHtml(g.grupo)}</option>`).join('');
+    if (cur) selG.value = cur;
+  }
+}
+
+function renderizarMarcasTabela() {
+  const tbody = document.getElementById('marcasBody');
+  const totalEl = document.getElementById('marcasTotalCount');
+  const lista = appState.marcas || [];
+  if (totalEl) totalEl.textContent = lista.length;
+  if (!tbody) return;
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="2" class="empty">Nenhuma marca cadastrada</td></tr>'; return; }
+  tbody.innerHTML = lista.map((m) => `
+    <tr>
+      <td>${escapeHtml(m.marca)}</td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarMarca(${m.id_marca})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirMarca(${m.id_marca})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+function renderizarGruposTabela() {
+  const tbody = document.getElementById('gruposBody');
+  const totalEl = document.getElementById('gruposTotalCount');
+  const lista = appState.grupos || [];
+  if (totalEl) totalEl.textContent = lista.length;
+  if (!tbody) return;
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="2" class="empty">Nenhum grupo cadastrado</td></tr>'; return; }
+  tbody.innerHTML = lista.map((g) => `
+    <tr>
+      <td>${escapeHtml(g.grupo)}</td>
+      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        <button class="btn-icon" onclick="editarGrupo(${g.id_grupo})">✏️ Editar</button>
+        <button class="btn-icon btn-danger-icon" onclick="excluirGrupo(${g.id_grupo})">🗑 Apagar</button>
+      </td>
+    </tr>`).join('');
+}
+
+function abrirModalCadastroMarca() {
+  document.getElementById('modalCadastroMarca').style.display = 'flex';
+  marcarModalComoLimpo('modalCadastroMarca');
+}
+function fecharModalCadastroMarca(force = false) {
+  return fecharModalFormulario('modalCadastroMarca', { force, afterReset: () => {
+    if (_voltarParaBuscaMarca) {
+      _voltarParaBuscaMarca = false;
+      document.getElementById('modalBuscaMarca').style.display = 'flex';
+    }
+  }});
+}
+async function cadastrarMarca(event) {
+  event.preventDefault();
+  await withLoading(event, async () => {
+    const marca = document.getElementById('marcaNome').value.trim();
+    if (!marca) { showToast('Informe o nome da marca', 'error'); return; }
+    try {
+      const nova = await fetchJson(`${API_BASE_URL}/api/marcas`, { method: 'POST', body: JSON.stringify({ marca }) });
+      showToast('Marca cadastrada com sucesso!');
+      const vinhaDoPicker = _voltarParaBuscaMarca;
+      _voltarParaBuscaMarca = false;
+      await fecharModalCadastroMarca(true);
+      await carregarMarcasGrupos();
+      if (vinhaDoPicker) {
+        const sel = document.getElementById('marcaProd');
+        if (sel) sel.value = nova.id_marca;
+      }
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar marca', 'error'); }
+  });
+}
+async function excluirMarca(id_marca) {
+  const m = (appState.marcas || []).find((x) => x.id_marca === id_marca);
+  if (!(await confirmarAcao(`Excluir a marca "${m ? m.marca : id_marca}"? Produtos vinculados ficam sem marca.`, 'Excluir Marca'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/marcas/${id_marca}`, { method: 'DELETE' });
+    showToast('Marca removida!');
+    await carregarMarcasGrupos();
+  } catch (err) { showToast(err.message || 'Erro ao remover marca', 'error'); }
+}
+function editarMarca(id_marca) {
+  const m = (appState.marcas || []).find((x) => x.id_marca === id_marca);
+  if (!m) return;
+  const campos = campoEdit('Marca', 'ep_marca', m.marca || '', 'text', 'required');
+  abrirModalEdicao(`Editar Marca — ${m.marca}`, campos, async () => {
+    const marca = document.getElementById('ep_marca').value.trim();
+    await fetchJson(`${API_BASE_URL}/api/marcas/${id_marca}`, { method: 'PUT', body: JSON.stringify({ marca }) });
+    showToast('Marca atualizada!');
+    await carregarMarcasGrupos();
+  });
+}
+
+function abrirModalCadastroGrupo() {
+  document.getElementById('modalCadastroGrupo').style.display = 'flex';
+  marcarModalComoLimpo('modalCadastroGrupo');
+}
+function fecharModalCadastroGrupo(force = false) {
+  return fecharModalFormulario('modalCadastroGrupo', { force, afterReset: () => {
+    if (_voltarParaBuscaGrupo) {
+      _voltarParaBuscaGrupo = false;
+      document.getElementById('modalBuscaGrupo').style.display = 'flex';
+    }
+  }});
+}
+async function cadastrarGrupo(event) {
+  event.preventDefault();
+  await withLoading(event, async () => {
+    const grupo = document.getElementById('grupoNome').value.trim();
+    if (!grupo) { showToast('Informe o nome do grupo/categoria', 'error'); return; }
+    try {
+      const novo = await fetchJson(`${API_BASE_URL}/api/grupos`, { method: 'POST', body: JSON.stringify({ grupo }) });
+      showToast('Grupo cadastrado com sucesso!');
+      const vinhaDoPicker = _voltarParaBuscaGrupo;
+      _voltarParaBuscaGrupo = false;
+      await fecharModalCadastroGrupo(true);
+      await carregarMarcasGrupos();
+      if (vinhaDoPicker) {
+        const sel = document.getElementById('grupoProd');
+        if (sel) sel.value = novo.id_grupo;
+      }
+    } catch (err) { showToast(err.message || 'Erro ao cadastrar grupo', 'error'); }
+  });
+}
+async function excluirGrupo(id_grupo) {
+  const g = (appState.grupos || []).find((x) => x.id_grupo === id_grupo);
+  if (!(await confirmarAcao(`Excluir o grupo/categoria "${g ? g.grupo : id_grupo}"? Produtos vinculados ficam sem grupo.`, 'Excluir Grupo'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/grupos/${id_grupo}`, { method: 'DELETE' });
+    showToast('Grupo removido!');
+    await carregarMarcasGrupos();
+  } catch (err) { showToast(err.message || 'Erro ao remover grupo', 'error'); }
+}
+function editarGrupo(id_grupo) {
+  const g = (appState.grupos || []).find((x) => x.id_grupo === id_grupo);
+  if (!g) return;
+  const campos = campoEdit('Grupo / Categoria', 'ep_grupo', g.grupo || '', 'text', 'required');
+  abrirModalEdicao(`Editar Grupo — ${g.grupo}`, campos, async () => {
+    const grupo = document.getElementById('ep_grupo').value.trim();
+    await fetchJson(`${API_BASE_URL}/api/grupos/${id_grupo}`, { method: 'PUT', body: JSON.stringify({ grupo }) });
+    showToast('Grupo atualizado!');
+    await carregarMarcasGrupos();
+  });
+}
+
+// ─── LUPA: buscar/cadastrar marca ou grupo sem sair do formulário de Produto ───
+let _voltarParaBuscaMarca = false;
+let _voltarParaBuscaGrupo = false;
+
+function abrirBuscaMarca() {
+  document.getElementById('buscaMarcaPickerInput').value = '';
+  renderizarListaBuscaMarca('');
+  document.getElementById('modalBuscaMarca').style.display = 'flex';
+}
+function fecharModalBuscaMarca() {
+  document.getElementById('modalBuscaMarca').style.display = 'none';
+}
+function renderizarListaBuscaMarca(termo) {
+  const el = document.getElementById('listaBuscaMarcaPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.marcas || []).filter((m) => !t || m.marca.toLowerCase().includes(t));
+  el.innerHTML = lista.length ? lista.map((m) => `
+    <div class="lupa-picker-item" onclick="selecionarMarcaPicker(${m.id_marca})">
+      <span class="lupa-picker-item-nome">${escapeHtml(m.marca)}</span>
+    </div>`).join('') : '<div class="lupa-picker-empty">Nenhuma marca encontrada. Use "+ Nova Marca" para cadastrar.</div>';
+}
+function selecionarMarcaPicker(id_marca) {
+  const sel = document.getElementById('marcaProd');
+  if (sel) sel.value = id_marca;
+  fecharModalBuscaMarca();
+}
+async function novaMarcaDoPicker() {
+  document.getElementById('modalBuscaMarca').style.display = 'none';
+  _voltarParaBuscaMarca = true;
+  await abrirModalCadastroMarca();
+}
+
+function abrirBuscaGrupo() {
+  document.getElementById('buscaGrupoPickerInput').value = '';
+  renderizarListaBuscaGrupo('');
+  document.getElementById('modalBuscaGrupo').style.display = 'flex';
+}
+function fecharModalBuscaGrupo() {
+  document.getElementById('modalBuscaGrupo').style.display = 'none';
+}
+function renderizarListaBuscaGrupo(termo) {
+  const el = document.getElementById('listaBuscaGrupoPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.grupos || []).filter((g) => !t || g.grupo.toLowerCase().includes(t));
+  el.innerHTML = lista.length ? lista.map((g) => `
+    <div class="lupa-picker-item" onclick="selecionarGrupoPicker(${g.id_grupo})">
+      <span class="lupa-picker-item-nome">${escapeHtml(g.grupo)}</span>
+    </div>`).join('') : '<div class="lupa-picker-empty">Nenhum grupo encontrado. Use "+ Novo Grupo" para cadastrar.</div>';
+}
+function selecionarGrupoPicker(id_grupo) {
+  const sel = document.getElementById('grupoProd');
+  if (sel) sel.value = id_grupo;
+  fecharModalBuscaGrupo();
+}
+async function novoGrupoDoPicker() {
+  document.getElementById('modalBuscaGrupo').style.display = 'none';
+  _voltarParaBuscaGrupo = true;
+  await abrirModalCadastroGrupo();
+}
+
 function fecharModalCadastroProduto(force = false) {
   return fecharModalFormulario('modalCadastroProduto', { force });
 }
@@ -2463,9 +2997,11 @@ function abrirModalNovaVenda() {
   renderizarSelectClientes();
   renderizarSelectFuncionarios();
   _popularSelectCondicoesPagamento('condicaoPagamentoVenda');
+  _popularSelectFormaPagamentoVenda();
   resetItensVenda();
   document.getElementById('modalNovaVenda').style.display = 'flex';
   marcarModalComoLimpo('modalNovaVenda');
+  _toggleFormaPagamentoVenda();
 }
 
 async function _popularSelectCondicoesPagamento(selectId) {
@@ -2480,6 +3016,34 @@ async function _popularSelectCondicoesPagamento(selectId) {
         `<option value="${c.id_condicao_pagamento}">${escapeHtml(c.condicao_pagamento)}</option>`
       ).join('');
   } catch (e) { console.error('Erro ao carregar condições de pagamento:', e); }
+}
+
+// Forma de pagamento só é obrigatória quando a venda é à vista (sem condição de
+// pagamento) — é o dado que permite lançar a venda automaticamente no caixa aberto.
+async function _popularSelectFormaPagamentoVenda() {
+  const el = document.getElementById('formaPagamentoVenda');
+  if (!el) return;
+  try {
+    if (!appState.formasPagamento || !appState.formasPagamento.length) {
+      await carregarFormasPagamento();
+    }
+    el.innerHTML = '<option value="">Selecione...</option>' +
+      (appState.formasPagamento || [])
+        .filter((f) => f.ativo !== false)
+        .map((f) => `<option value="${f.id_forma_pagamento}">${escapeHtml(f.forma_pagamento)}</option>`)
+        .join('');
+  } catch (e) { console.error('Erro ao carregar formas de pagamento:', e); }
+}
+
+function _toggleFormaPagamentoVenda() {
+  const condicao = document.getElementById('condicaoPagamentoVenda')?.value;
+  const wrap = document.getElementById('wrapFormaPagamentoVenda');
+  const select = document.getElementById('formaPagamentoVenda');
+  if (!wrap || !select) return;
+  const aVista = !condicao;
+  wrap.style.display = aVista ? '' : 'none';
+  select.required = aVista;
+  if (!aVista) select.value = '';
 }
 
 // ─── CONDIÇÕES DE PAGAMENTO ─────────────────────────────────────────────────────
@@ -2738,7 +3302,7 @@ function fecharModalAjusteEstoque(force = false) {
   return fecharModalFormulario('modalAjusteEstoque', { force });
 }
 function _atualizarResumoEstoque() {
-  const lista  = appState.produtos || [];
+  const lista  = (appState.produtos || []).filter((p) => p.status !== 'INATIVO');
   const total  = paginacao.produtos.total ?? lista.length;
   // Usa dados do dashboard (totais reais) quando disponíveis
   const critico = _resumoDashboard ? parseInt(_resumoDashboard.produtos_criticos || 0)
@@ -3370,8 +3934,9 @@ function renderizarSalesHistory() {
 async function cancelarVenda(id_venda) {
   if (!(await confirmarAcao(`Cancelar a venda #${id_venda}? O estoque dos itens será estornado e as parcelas em aberto serão canceladas.`, 'Cancelar Venda'))) return;
   try {
-    await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/cancelar`, { method: 'POST' });
+    const resultado = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/cancelar`, { method: 'POST' });
     showToast('Venda cancelada — estoque e parcelas estornados');
+    if (resultado.aviso_caixa) showToast(resultado.aviso_caixa, 'warning');
     await carregarVendas();
     renderizarSalesHistory();
     await carregarProdutos();
@@ -3383,7 +3948,9 @@ async function salvarVenda(event) {
   const id_cliente          = document.getElementById('cliente')?.value;
   const id_funcionario      = document.getElementById('funcionarioVenda')?.value;
   const id_condicao_pagamento = parseInt(document.getElementById('condicaoPagamentoVenda')?.value || '0') || null;
+  const id_forma_pagamento    = parseInt(document.getElementById('formaPagamentoVenda')?.value || '0') || null;
   if (!id_cliente || !id_funcionario) { showToast('Selecione o cliente e o funcionário vendedor', 'error'); return; }
+  if (!id_condicao_pagamento && !id_forma_pagamento) { showToast('Venda à vista exige a forma de pagamento', 'error'); return; }
   const linhas = document.querySelectorAll('#itensVenda .item-venda');
   if (!linhas.length) { showToast('Adicione ao menos um item', 'error'); return; }
 
@@ -3408,6 +3975,7 @@ async function salvarVenda(event) {
             id_cliente:           parseInt(id_cliente),
             id_funcionario:       parseInt(id_funcionario),
             id_condicao_pagamento,
+            id_forma_pagamento,
             status:               'CONFIRMADA',
             valor_bruto,
             valor_desconto:       0,
@@ -3418,7 +3986,9 @@ async function salvarVenda(event) {
           itens
         })
       });
-      showToast(`Venda #${resultado.id_venda} registrada! ${itens.length} item(s).`);
+      const nfeInfo = resultado.numero_nfe ? ` NF-e nº ${resultado.numero_nfe} emitida.` : '';
+      showToast(`Venda #${resultado.id_venda} registrada! ${itens.length} item(s).${nfeInfo}`);
+      if (resultado.aviso_caixa) showToast(resultado.aviso_caixa, 'warning');
       fecharModalNovaVenda(true);
       const [resumo] = await Promise.all([
         fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).catch(() => null),
@@ -3449,7 +4019,11 @@ async function mostrarDetalheVenda(id_venda) {
     const venda = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}`);
     const itens = venda.itens || [];
     if (!itens.length) { conteudo.innerHTML = '<p>Nenhum item encontrado.</p>'; return; }
+    const nfeInfo = venda.numero_nfe
+      ? `<p style="margin:0 0 10px;color:var(--muted)">NF-e nº <strong>${escapeHtml(String(venda.numero_nfe))}</strong> — ${escapeHtml(venda.status_nfe || '—')}</p>`
+      : '';
     conteudo.innerHTML = `
+      ${nfeInfo}
       <table class="history-table" style="width:100%">
         <thead>
           <tr><th>Produto</th><th>Qtd</th><th>Vlr Unit.</th><th>Desconto</th><th>Total</th></tr>
@@ -3599,16 +4173,19 @@ function editarProduto(id_produto) {
       <div style="grid-column:1/-1">${campoEdit('Descrição', 'ep_descProd', p.produto, 'text', 'required')}</div>
       ${selectEdit('Unidade', 'ep_undProd', [['UN','Unidade'],['KG','Quilograma'],['CX','Caixa'],['LT','Litro'],['MT','Metro'],['PC','Peça']], p.unidade, true)}
       ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number', 'required')}
+      ${campoEdit('Preço de Custo', 'ep_custoMedio', p.custo_medio, 'number')}
       ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number', 'required')}
+      ${campoEdit('Estoque Atual', 'ep_saldoAtual', p.saldo_atual, 'number', 'readonly disabled')}
       ${campoEdit('Cód. de Barras', 'ep_codBarras', p.codigo_barras||'')}
       ${selectEdit('Status', 'ep_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], p.status)}
     </div>
-    <p style="font-size:.8rem;color:var(--muted);margin-top:8px">Para ajustar o saldo em estoque use a função <strong>Ajuste de Estoque</strong>.</p>`;
+    <p style="font-size:.8rem;color:var(--muted);margin-top:8px">O estoque atual é somente leitura aqui — puxado direto do módulo de Estoque. Para ajustar o saldo use a função <strong>Ajuste de Estoque</strong>.</p>`;
   abrirModalEdicao(`Editar Produto — ${p.produto}`, campos, async () => {
     const dados = {
       produto:        document.getElementById('ep_descProd').value,
       unidade:        document.getElementById('ep_undProd').value,
       preco_venda:    parseFloat(document.getElementById('ep_precoVenda').value||0),
+      custo_medio:    parseFloat(document.getElementById('ep_custoMedio').value||0),
       estoque_minimo: parseFloat(document.getElementById('ep_estoqueMin').value||0),
       codigo_barras:  document.getElementById('ep_codBarras').value || null,
       status:         document.getElementById('ep_status').value,
@@ -3732,7 +4309,7 @@ async function editarCliente(id_cliente) {
 
 function populateItemSelect(sel) {
   sel.innerHTML = '<option value="">Produto…</option>' +
-    appState.produtos.map((p) =>
+    appState.produtos.filter((p) => p.status !== 'INATIVO').map((p) =>
       `<option value="${p.id_produto}">${escapeHtml(p.produto)} (${parseFloat(p.saldo_atual||0)} em estoque)</option>`
     ).join('');
 }
@@ -4152,6 +4729,7 @@ function _atualizarResumoUsuarios(users) {
 }
 
 async function carregarUsuarios() {
+  setTableLoading('usuariosBody', 5);
   try {
     const users = await fetchJson(`${API_BASE_URL}/api/usuarios`);
     appState.usuarios = users;
@@ -4216,9 +4794,10 @@ async function cadastrarUsuario(event) {
 }
 
 async function excluirUsuario(id_usuario, login) {
-  if (!(await confirmarAcao(`Excluir o usuário "${login || id_usuario}"? O acesso ao sistema será revogado.`, 'Excluir Usuário'))) return;
+  const senha = await confirmarAcaoComSenha(`Excluir o usuário "${login || id_usuario}"? O acesso ao sistema será revogado.`, 'Excluir Usuário');
+  if (!senha) return;
   try {
-    await fetchJson(`${API_BASE_URL}/api/usuarios/${id_usuario}`, { method: 'DELETE' });
+    await fetchJson(`${API_BASE_URL}/api/usuarios/${id_usuario}`, { method: 'DELETE', body: JSON.stringify({ senha }) });
     showToast('Usuário removido!');
     await carregarUsuarios();
   } catch (err) { showToast(err.message || 'Erro ao remover usuário', 'error'); }
@@ -4296,6 +4875,7 @@ async function carregarPerfis() {
 // ─── CONTAS A PAGAR ────────────────────────────────────────────────────────────
 
 async function carregarContasPagar() {
+  setTableLoading('contasPagarBody', 9);
   try {
     const dados = await fetchJson(`${API_BASE_URL}/api/contas-pagar`);
     _dadosContasPagar = dados;
@@ -4495,6 +5075,16 @@ async function exportarCSV(url, filename) {
 function exportarClientes() { exportarCSV(`${API_BASE_URL}/api/clientes/export.csv`, 'clientes.csv'); }
 function exportarVendas()   { exportarCSV(`${API_BASE_URL}/api/vendas/export.csv`,   'vendas.csv');   }
 function exportarLogs()     { exportarCSV(`${API_BASE_URL}/api/logs/export.csv`,      'logs.csv');     }
+
+function exportarClientesExcel() { exportarCSV(`${API_BASE_URL}/api/clientes/export.xlsx`, 'clientes.xlsx'); }
+function exportarVendasExcel()   { exportarCSV(`${API_BASE_URL}/api/vendas/export.xlsx`,   'vendas.xlsx');   }
+function exportarLogsExcel()     { exportarCSV(`${API_BASE_URL}/api/logs/export.xlsx`,     'logs.xlsx');     }
+
+async function baixarBackup() {
+  if (currentUser?.perfil !== 'ADMIN') { showToast('Apenas o administrador pode baixar o backup', 'error'); return; }
+  const dataHora = new Date().toISOString().slice(0, 10);
+  await exportarCSV(`${API_BASE_URL}/api/admin/backup`, `backup-${dataHora}.sql`);
+}
 
 // ─── LOGS ──────────────────────────────────────────────────────────────────────
 
@@ -4794,23 +5384,44 @@ function showToast(message, type = 'success') {
 }
 
 function confirmarAcao(mensagem, titulo = 'Confirmar') {
+  return _confirmarModal(mensagem, titulo, false).then((r) => r.ok);
+}
+
+// Mesmo modal de confirmação, mas exige a senha do usuário logado — usado em ações
+// destrutivas mais sensíveis (excluir usuário, excluir produto). Resolve com a senha
+// digitada se confirmado, ou null se cancelado.
+function confirmarAcaoComSenha(mensagem, titulo = 'Confirmar') {
+  return _confirmarModal(mensagem, titulo, true).then((r) => (r.ok ? r.senha : null));
+}
+
+function _confirmarModal(mensagem, titulo, pedirSenha) {
   return new Promise((resolve) => {
-    const modal  = document.getElementById('modalConfirmar');
-    const msgEl  = document.getElementById('modalConfirmarMsg');
-    const titEl  = document.getElementById('modalConfirmarTitulo');
-    const simBtn = document.getElementById('modalConfirmarSim');
-    const naoBtn = document.getElementById('modalConfirmarNao');
-    if (!modal) { resolve(window.confirm(mensagem)); return; }
+    const modal      = document.getElementById('modalConfirmar');
+    const msgEl      = document.getElementById('modalConfirmarMsg');
+    const titEl      = document.getElementById('modalConfirmarTitulo');
+    const simBtn     = document.getElementById('modalConfirmarSim');
+    const naoBtn     = document.getElementById('modalConfirmarNao');
+    const senhaWrap  = document.getElementById('modalConfirmarSenhaWrap');
+    const senhaInput = document.getElementById('modalConfirmarSenha');
+    if (!modal) { resolve({ ok: window.confirm(mensagem), senha: null }); return; }
     titEl.textContent = titulo;
     msgEl.textContent = mensagem;
+    if (senhaInput) senhaInput.value = '';
+    if (senhaWrap) senhaWrap.style.display = pedirSenha ? '' : 'none';
     modal.style.display = 'flex';
-    const fechar = (result) => {
+    if (pedirSenha && senhaInput) setTimeout(() => senhaInput.focus(), 50);
+    const fechar = (ok) => {
+      const senha = senhaInput?.value || '';
       modal.style.display = 'none';
       simBtn.onclick = null;
       naoBtn.onclick = null;
-      resolve(result);
+      if (senhaInput) senhaInput.value = '';
+      resolve({ ok, senha: ok ? senha : null });
     };
-    simBtn.onclick = () => fechar(true);
+    simBtn.onclick = () => {
+      if (pedirSenha && !senhaInput.value) { showToast('Digite sua senha para confirmar', 'error'); return; }
+      fechar(true);
+    };
     naoBtn.onclick = () => fechar(false);
   });
 }
@@ -5343,7 +5954,7 @@ let _orcItemIdx = 0;
 function adicionarItemOrcamento() {
   const container = document.getElementById('itensOrcamento');
   const idx = _orcItemIdx++;
-  const opts = appState.produtos.map(p => `<option value="${p.id_produto}" data-preco="${p.preco_venda || 0}">${escapeHtml(p.produto)}</option>`).join('');
+  const opts = appState.produtos.filter(p => p.status !== 'INATIVO').map(p => `<option value="${p.id_produto}" data-preco="${p.preco_venda || 0}">${escapeHtml(p.produto)}</option>`).join('');
   const row = document.createElement('div');
   row.className = 'item-venda-row';
   row.dataset.idx = idx;

@@ -5,4 +5,5 @@ module.exports = {
   setupFiles: ['<rootDir>/tests/loadTestEnv.js'],
   testTimeout: 20000,
   testMatch: ['<rootDir>/tests/**/*.test.js'],
+  collectCoverageFrom: ['server.js', 'src/**/*.js'],
 };

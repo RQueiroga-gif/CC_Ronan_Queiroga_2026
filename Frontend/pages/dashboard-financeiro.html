@@ -140,18 +140,18 @@
     const MOCK = {
       resumo: { faturamento_total:284730.50, contas_receber_pendentes:{qtd:12,total:47820}, contas_pagar_pendentes:{qtd:8,total:31540} },
       contas_pagar: [
-        {nome_fornecedor:'Distribuidora Norte', num_parcela:1,total_parcelas:3,data_vencimento:'2026-06-20',valor:4200,status:'PENDENTE'},
-        {nome_fornecedor:'Suprimentos Kaneko',  num_parcela:2,total_parcelas:2,data_vencimento:'2026-06-25',valor:1850,status:'PENDENTE'},
-        {nome_fornecedor:'Tech Import Ltda',    num_parcela:1,total_parcelas:1,data_vencimento:'2026-06-10',valor:9200,status:'VENCIDO'},
-        {nome_fornecedor:'Logística Rápida',    num_parcela:3,total_parcelas:4,data_vencimento:'2026-07-05',valor:680, status:'PENDENTE'},
-        {nome_fornecedor:'Papelaria Central',   num_parcela:1,total_parcelas:2,data_vencimento:'2026-06-30',valor:310, status:'PENDENTE'},
+        {fornecedor:'Distribuidora Norte', numero_parcela:1,vencimento:'2026-06-20',valor:4200,status:'PENDENTE'},
+        {fornecedor:'Suprimentos Kaneko',  numero_parcela:2,vencimento:'2026-06-25',valor:1850,status:'PENDENTE'},
+        {fornecedor:'Tech Import Ltda',    numero_parcela:1,vencimento:'2026-06-10',valor:9200,status:'VENCIDO'},
+        {fornecedor:'Logística Rápida',    numero_parcela:3,vencimento:'2026-07-05',valor:680, status:'PENDENTE'},
+        {fornecedor:'Papelaria Central',   numero_parcela:1,vencimento:'2026-06-30',valor:310, status:'PENDENTE'},
       ],
       contas_receber: [
-        {descricao:'Venda #1084',  num_parcela:1,total_parcelas:2,data_vencimento:'2026-06-18',valor:1200,status:'PENDENTE'},
-        {descricao:'Venda #1091',  num_parcela:1,total_parcelas:1,data_vencimento:'2026-06-05',valor:450, status:'VENCIDO'},
-        {descricao:'Venda #1095',  num_parcela:2,total_parcelas:3,data_vencimento:'2026-06-28',valor:890, status:'PENDENTE'},
-        {descricao:'Venda #1100',  num_parcela:1,total_parcelas:1,data_vencimento:'2026-07-10',valor:3100,status:'PENDENTE'},
-        {descricao:'Contrato #22', num_parcela:4,total_parcelas:6,data_vencimento:'2026-06-22',valor:750, status:'PENDENTE'},
+        {cliente:'Venda #1084',  numero_parcela:1,vencimento:'2026-06-18',valor:1200,status:'PENDENTE'},
+        {cliente:'Venda #1091',  numero_parcela:1,vencimento:'2026-06-05',valor:450, status:'VENCIDO'},
+        {cliente:'Venda #1095',  numero_parcela:2,vencimento:'2026-06-28',valor:890, status:'PENDENTE'},
+        {cliente:'Venda #1100',  numero_parcela:1,vencimento:'2026-07-10',valor:3100,status:'PENDENTE'},
+        {cliente:'Contrato #22', numero_parcela:4,vencimento:'2026-06-22',valor:750, status:'PENDENTE'},
       ],
     };
 
@@ -172,9 +172,9 @@
       const tb = document.getElementById('kTbPagar');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.nome_fornecedor ?? r.fornecedor ?? '—'}</td>
-        <td>${r.num_parcela ?? '—'}/${r.total_parcelas ?? '—'}</td>
-        <td>${DT(r.data_vencimento)}</td>
+        <td>${r.fornecedor ?? '—'}</td>
+        <td>${r.numero_parcela ?? '—'}</td>
+        <td>${DT(r.vencimento)}</td>
         <td style="font-weight:600">${R(r.valor)}</td>
         <td>${statusBadge(r.status)}</td></tr>`).join('');
     }
@@ -183,9 +183,9 @@
       const tb = document.getElementById('kTbReceber');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.descricao ?? r.cliente ?? '—'}</td>
-        <td>${r.num_parcela ?? '—'}/${r.total_parcelas ?? '—'}</td>
-        <td>${DT(r.data_vencimento)}</td>
+        <td>${r.cliente ?? '—'}</td>
+        <td>${r.numero_parcela ?? '—'}</td>
+        <td>${DT(r.vencimento)}</td>
         <td style="font-weight:600">${R(r.valor)}</td>
         <td>${statusBadge(r.status)}</td></tr>`).join('');
     }

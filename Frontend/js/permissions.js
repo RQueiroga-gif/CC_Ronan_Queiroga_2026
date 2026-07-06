@@ -10,7 +10,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
-      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true },
+      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, caixa: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
       sistema:    { colaboradores: true, relatorios: true, usuarios: true },
     },
@@ -21,7 +21,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
-      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true },
+      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, caixa: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
       sistema:    { colaboradores: true, relatorios: true, usuarios: false },
     },
@@ -31,6 +31,7 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['financeiro'],
     topbar: {
       dashboard:  true,
+      operacoes:  { caixa: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
     },
     homeSlug: 'financeiro',
@@ -49,7 +50,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: false, produtos: false },
-      operacoes:  { vendas: true, estoque: false, orcamentos: true },
+      operacoes:  { vendas: true, estoque: false, orcamentos: true, caixa: true },
     },
     homeSlug: 'atendimento',
   },
@@ -67,7 +68,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: false, produtos: true },
-      operacoes:  { orcamentos: true, vendas: true, pedidosCompra: false, estoque: false },
+      operacoes:  { orcamentos: true, vendas: true, pedidosCompra: false, estoque: false, caixa: true },
     },
     homeSlug: 'geral',
   },

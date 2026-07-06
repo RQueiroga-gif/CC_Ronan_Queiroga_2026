@@ -236,7 +236,7 @@
     }
   </style>
 </head>
-<body onload="initApp()">
+1<body onload="initApp()">
 
   <!-- ═══ TELA DE LOGIN ═══════════════════════════════════════════════════════ -->
   <div id="loginScreen" class="login-screen">
@@ -304,7 +304,7 @@
   </div>
 
   <!-- ═══ MODAL ESQUECI MINHA SENHA ══════════════════════════════════════════ -->
-  <div id="modalEsqueciSenha" class="modal-overlay" style="display:none" onclick="fecharModalEsqueciSenha()">
+  <div id="modalEsqueciSenha" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalEsqueciSenha()">
     <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Esqueci minha senha</h3>
@@ -325,7 +325,7 @@
   </div>
 
   <!-- ═══ MODAL REDEFINIR SENHA (via link do e-mail) ═════════════════════════ -->
-  <div id="modalRedefinirSenha" class="modal-overlay" style="display:none">
+  <div id="modalRedefinirSenha" class="modal-overlay" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Definir nova senha</h3>
@@ -351,8 +351,6 @@
         <!-- ── Área esquerda: brand + seção atual ──────────────────────── -->
         <div class="topbar-left">
           <span class="topbar-brand-name">RQShop</span>
-          <span class="topbar-sep" aria-hidden="true">›</span>
-          <span id="topbarSecaoNome">Dashboard</span>
         </div>
 
         <!-- ── Área central: busca global ──────────────────────────────── -->
@@ -509,7 +507,7 @@
 
         <!-- Dashboard direto -->
         <a href="#" class="topnav-item" id="menu-link-dashboard"
-           onclick="_navegarParaSecao('dashboard');return false;">📊 Dashboard</a>
+           onclick="_navegarParaSecao('dashboard');return false;">📊 Geral </a>
 
         <span class="topnav-sep"></span>
 
@@ -531,8 +529,16 @@
                onclick="_navegarParaSecao('fornecedores');return false;">🏭 Fornecedores</a>
             <a href="#" id="menu-link-produtos"
                onclick="_navegarParaSecao('produtos');return false;">🏷️ Produtos</a>
+            <a href="#" id="menu-link-marcas"
+               onclick="_navegarParaSecao('marcas');return false;">🏢 Marcas</a>
+            <a href="#" id="menu-link-grupos"
+               onclick="_navegarParaSecao('grupos');return false;">🗂️ Grupos / Categorias</a>
           </div>
         </div>
+
+        <!-- Caixa -->
+        <a href="#" class="topnav-item" id="menu-link-caixa"
+           onclick="_navegarParaSecao('caixa');return false;">💵 Caixa</a>
 
         <!-- Operações -->
         <div class="topnav-group" id="topnav-grupo-operacoes">
@@ -567,8 +573,6 @@
               <a href="#" id="menu-link-contasReceber"
                  onclick="_navegarParaSecao('contasReceber');return false;">💰 Contas a Receber</a>
             </div>
-            <a href="#" id="menu-link-dre"
-               onclick="_navegarParaSecao('dre');return false;">📊 DRE / Fluxo de Caixa</a>
             <a href="#" id="menu-link-condicoesPagamento"
                onclick="_navegarParaSecao('condicoesPagamento');return false;">💳 Condições de Pagamento</a>
           </div>
@@ -591,14 +595,6 @@
             <div id="menu-item-usuarios">
               <a href="#" id="menu-link-usuarios"
                  onclick="_navegarParaSecao('usuarios');return false;">🔐 Usuários</a>
-            </div>
-            <div id="menu-item-metas">
-              <a href="#" id="menu-link-metas"
-                 onclick="_navegarParaSecao('metas');return false;">🎯 Metas / KPIs</a>
-            </div>
-            <div id="menu-item-tokens">
-              <a href="#" id="menu-link-tokens"
-                 onclick="_navegarParaSecao('tokens');return false;">🔑 Tokens de API</a>
             </div>
           </div>
         </div>
@@ -678,6 +674,33 @@
           </div>
 
         </div>
+
+        <div class="dash-grid-2">
+          <!-- M5: Contas a Pagar vs a Receber -->
+          <div class="dash-card">
+            <span class="dash-label">Contas a Pagar × a Receber</span>
+            <div class="dash-donut-wrap">
+              <svg class="dash-donut" id="donutContas" viewBox="0 0 100 100"></svg>
+              <div class="dash-legend" id="legendaContas"></div>
+            </div>
+          </div>
+
+          <!-- M6: Vendas por categoria -->
+          <div class="dash-card">
+            <span class="dash-label">Vendas por Categoria</span>
+            <svg class="dash-bars" id="chartVendasGrupo" viewBox="0 0 300 90" preserveAspectRatio="xMidYMax meet"></svg>
+          </div>
+
+          <!-- M7: Estoque por status -->
+          <div class="dash-card">
+            <span class="dash-label">Estoque por Status</span>
+            <div class="dash-donut-wrap">
+              <svg class="dash-donut" id="donutEstoque" viewBox="0 0 100 100"></svg>
+              <div class="dash-legend" id="legendaEstoque"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Dashboard por perfil (preenchido pelo JS para perfis restritos) -->
         <div id="dashPerfil" style="display:none"></div>
       </section>
@@ -767,6 +790,48 @@
         </div>
       </section>
 
+      <!-- ── MARCAS ─────────────────────────────────────────────────────────── -->
+      <section id="marcas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Marcas</span>
+            <span class="sec-stat-val" id="marcasTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastradas</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Marcas</h3><span>Marcas disponíveis para vincular aos produtos</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroMarca()">+ Nova Marca</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>Marca</th><th>Ações</th></tr></thead>
+            <tbody id="marcasBody"><tr class="loading-row"><td colspan="2">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── GRUPOS / CATEGORIAS ────────────────────────────────────────────── -->
+      <section id="grupos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Grupos / Categorias</span>
+            <span class="sec-stat-val" id="gruposTotalCount">—</span>
+            <span class="sec-stat-sub">Cadastrados</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Grupos / Categorias</h3><span>Categorias disponíveis para vincular aos produtos</span></div>
+            <button class="btn btn-primary" onclick="abrirModalCadastroGrupo()">+ Novo Grupo</button>
+          </div>
+          <table class="history-table">
+            <thead><tr><th>Grupo / Categoria</th><th>Ações</th></tr></thead>
+            <tbody id="gruposBody"><tr class="loading-row"><td colspan="2">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- ── PEDIDOS ────────────────────────────────────────────────────────── -->
       <section id="pedidos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
         <div class="sec-stats">
@@ -821,7 +886,8 @@
           <div class="section-title">
             <div><h3>Histórico de Vendas</h3><span>NF-e registradas — mais recentes primeiro</span></div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-secondary" onclick="exportarVendas()">⬇ Exportar CSV</button>
+              <button class="btn btn-secondary" onclick="exportarVendas()">⬇ CSV</button>
+              <button class="btn btn-secondary" onclick="exportarVendasExcel()">⬇ Excel</button>
               <button class="btn btn-primary"   onclick="abrirModalNovaVenda()">+ Nova Venda</button>
             </div>
           </div>
@@ -869,6 +935,7 @@
             <div style="display:flex;gap:8px">
               <button class="btn btn-secondary" onclick="exportarPDF('Clientes','clientesBody',['Cód.','Nome','Situação'])">🖨 PDF</button>
               <button class="btn btn-secondary" onclick="exportarClientes()">⬇ CSV</button>
+              <button class="btn btn-secondary" onclick="exportarClientesExcel()">⬇ Excel</button>
               <input type="file" id="csvClientesInput" accept=".csv" style="display:none" onchange="importarClientesCsv(this)" />
               <button class="btn btn-secondary" title="CSV com colunas: cliente,tipo,cpf_cnpj,email,telefone,cep,logradouro,numero,bairro" onclick="document.getElementById('csvClientesInput').click()">⬆ Importar CSV</button>
               <button class="btn btn-primary"   onclick="abrirModalCadastroCliente()">+ Novo Cadastro</button>
@@ -1363,41 +1430,26 @@
       </section>
 
       <!-- ── DRE + FLUXO DE CAIXA ──────────────────────────────────────────── -->
-      <section id="dre" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+      <section id="caixa" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
         <div class="card">
           <div class="section-title">
-            <div><h3>DRE — Demonstrativo de Resultado</h3><span>Receitas, custos e resultado operacional</span></div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <select id="dreMes" onchange="carregarDRE()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
-                <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
-                <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
-                <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
-                <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
-              </select>
-              <select id="dreAno" onchange="carregarDRE()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
-              </select>
-              <button class="btn btn-secondary" onclick="exportarPDF('DRE','dreTabela',['Item','Valor','%'])">🖨 PDF</button>
+            <div><h3>Caixa</h3><span>Abertura, movimentos e fechamento</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-primary" id="btnAbrirCaixa" onclick="abrirCaixaModal()">+ Abrir Caixa</button>
+              <button class="btn btn-secondary" id="btnNovoMovimentoCaixa" style="display:none" onclick="abrirModalMovimentoCaixa()">Sangria / Suprimento</button>
+              <button class="btn" id="btnFecharCaixa" style="display:none;background:var(--danger);color:#fff" onclick="abrirModalFecharCaixa()">Fechar Caixa</button>
             </div>
           </div>
-          <div id="dreContainer" style="min-height:200px">
-            <div style="text-align:center;padding:40px;color:var(--muted)">Selecione o período</div>
-          </div>
-        </div>
-
-        <div class="card" style="margin-top:0">
-          <div class="section-title">
-            <div><h3>Fluxo de Caixa</h3><span>Entradas e saídas projetadas</span></div>
-            <select id="fluxoMeses" onchange="carregarFluxoCaixa()" style="padding:6px 10px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem">
-              <option value="2">2 meses</option>
-              <option value="3" selected>3 meses</option>
-              <option value="6">6 meses</option>
-            </select>
-          </div>
-          <div id="fluxoContainer" style="min-height:180px">
-            <div style="text-align:center;padding:40px;color:var(--muted)">Carregando...</div>
+          <div id="caixaResumo" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:16px"></div>
+          <div class="card" style="padding:0">
+            <div class="section-title" style="padding:12px 16px;border-bottom:1px solid var(--border)">
+              <div><h4>Movimentos recentes</h4><span>Últimas entradas e saídas</span></div>
+            </div>
+            <div id="caixaMovimentos" class="table-wrap"></div>
           </div>
         </div>
       </section>
+      
 
       <!-- ── CONDIÇÕES DE PAGAMENTO ───────────────────────────────────────── -->
       <section id="condicoesPagamento" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
@@ -1420,47 +1472,6 @@
         </div>
       </section>
 
-      <!-- ── METAS / KPIs ─────────────────────────────────────────────────── -->
-      <section id="metas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
-        <div class="card">
-          <div class="section-title">
-            <div>
-              <h3>Metas e KPIs</h3>
-              <span>Acompanhe o progresso das metas do período</span>
-            </div>
-            <div style="display:flex;gap:8px">
-              <button class="btn btn-secondary" onclick="carregarMetas()" title="Atualizar">&#8635; Atualizar</button>
-              <button class="btn btn-primary" id="btnNovaMeta" onclick="abrirModalMeta()">+ Nova Meta</button>
-            </div>
-          </div>
-          <div id="metasContainer" style="display:flex;flex-direction:column;gap:12px;padding:4px 0">
-            <div style="text-align:center;padding:40px;color:var(--muted)">Carregando metas...</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ── TOKENS DE API ──────────────────────────────────────────────────── -->
-      <section id="tokens" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
-        <div class="card">
-          <div class="section-title">
-            <div>
-              <h3>Tokens de API</h3>
-              <span>Gerencie tokens para integração com sistemas externos</span>
-            </div>
-            <button class="btn btn-primary" onclick="abrirModalGerarToken()">+ Gerar Token</button>
-          </div>
-          <div class="alert-box" style="margin:8px 0 16px;font-size:.83rem;color:var(--muted);background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.25);border-radius:8px;padding:10px 14px">
-            ⚠ Tokens concedem acesso à API sem login. Mantenha-os em segredo e revogue quando não forem mais necessários.
-          </div>
-          <table class="history-table">
-            <thead>
-              <tr><th>Nome</th><th>Escopo</th><th>Criado por</th><th>Criado em</th><th>Expira em</th><th>Ações</th></tr>
-            </thead>
-            <tbody id="tokensBody"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody>
-          </table>
-        </div>
-      </section>
-
         </div><!-- /painelBody -->
       </div><!-- /painelSecao -->
 
@@ -1468,7 +1479,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO USUÁRIO ══════════════════════════════════════════ -->
-  <div id="modalCadastroUsuario" class="modal-overlay" style="display:none" onclick="fecharModalCadastroUsuario()">
+  <div id="modalCadastroUsuario" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroUsuario()">
     <div class="modal-box" style="max-width:680px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>Cadastro de Usuários</h3>
@@ -1535,7 +1546,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO CLIENTE ═══════════════════════════════════════════ -->
-  <div id="modalCadastroCliente" class="modal-overlay" style="display:none" onclick="fecharModalCadastroCliente()">
+  <div id="modalCadastroCliente" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroCliente()">
     <div class="modal-box" style="max-width:900px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>Cadastro de Clientes</h3>
@@ -1617,7 +1628,7 @@
   </div>
 
   <!-- ═══ MODAL ÁREA RESTRITA ═════════════════════════════════════════════ -->
-  <div id="modalAreaRestrita" class="modal-overlay" style="display:none" onclick="fecharAreaRestrita()">
+  <div id="modalAreaRestrita" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharAreaRestrita()">
     <div style="
       background:var(--surface);border:1px solid var(--border);border-radius:16px;
       max-width:400px;width:90%;padding:40px 32px;text-align:center;
@@ -1635,7 +1646,7 @@
   </div>
 
   <!-- ═══ MODAL DE EDIÇÃO ════════════════════════════════════════════════ -->
-  <div id="editModalOverlay" class="modal-overlay" style="display:none" onclick="fecharModalEdicao()">
+  <div id="editModalOverlay" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalEdicao()">
     <div class="modal-box" style="max-width:600px;width:90%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 id="editModalTitulo">Editar</h3>
@@ -1654,7 +1665,7 @@
   </div>
 
   <!-- ═══ MODAL DE DETALHES DA VENDA ════════════════════════════════════════ -->
-  <div id="modalOverlay" class="modal-overlay" style="display:none" onclick="fecharModal()">
+  <div id="modalOverlay" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModal()">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 id="modalTitulo">Itens da Venda</h3>
@@ -1665,7 +1676,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO PRODUTO ══════════════════════════════════════════════ -->
-  <div id="modalCadastroProduto" class="modal-overlay" style="display:none" onclick="fecharModalCadastroProduto()">
+  <div id="modalCadastroProduto" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroProduto()">
     <div class="modal-box" style="max-width:760px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Produtos</h3>
@@ -1691,9 +1702,15 @@
         </div>
         <div class="cf-row">
           <div class="cf-field cf-w-md"><label for="marcaProd">Marca:</label>
-            <select id="marcaProd"><option value="">— Selecione —</option></select></div>
+            <div style="display:flex;gap:6px">
+              <select id="marcaProd" style="flex:1"><option value="">— Selecione —</option></select>
+              <button type="button" class="btn-icon" title="Buscar/cadastrar marca" onclick="abrirBuscaMarca()">🔍</button>
+            </div></div>
           <div class="cf-field cf-w-md"><label for="grupoProd">Grupo / Categoria:</label>
-            <select id="grupoProd"><option value="">— Selecione —</option></select></div>
+            <div style="display:flex;gap:6px">
+              <select id="grupoProd" style="flex:1"><option value="">— Selecione —</option></select>
+              <button type="button" class="btn-icon" title="Buscar/cadastrar grupo" onclick="abrirBuscaGrupo()">🔍</button>
+            </div></div>
           <div class="cf-field cf-w-sm"><label for="codBarrasProd">Cód. de Barras:</label>
             <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
         </div>
@@ -1704,11 +1721,12 @@
         <div class="cf-row">
           <div class="cf-field cf-w-sm"><label for="precoVendaProd">Preço de Venda (R$): <span class="cf-req">*</span></label>
             <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="0,00" required /></div>
-          <div class="cf-field cf-w-sm"><label for="saldoProdCad">Estoque Atual:</label>
-            <input type="number" id="saldoProdCad" min="0" step="0.001" placeholder="0" /></div>
+          <div class="cf-field cf-w-sm"><label for="precoCustoProd">Preço de Custo (R$):</label>
+            <input type="number" id="precoCustoProd" min="0" step="0.01" placeholder="0,00" /></div>
           <div class="cf-field cf-w-sm"><label for="estoqueMinimoInput">Estoque Mínimo: <span class="cf-req">*</span></label>
             <input type="number" id="estoqueMinimoInput" min="0" step="0.001" placeholder="0" required /></div>
         </div>
+        <p style="font-size:.8rem;color:var(--muted);margin-top:-4px">O produto é cadastrado com estoque zerado — para dar entrada na quantidade, use <strong>Estoque → Ajuste de Estoque</strong> depois de salvar.</p>
 
         <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Cadastrar Produto</button>
@@ -1718,13 +1736,89 @@
     </div>
   </div>
 
+  <!-- ═══ MODAL CADASTRO MARCA ════════════════════════════════════════════════ -->
+  <div id="modalCadastroMarca" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10005" onclick="fecharModalCadastroMarca()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Cadastro de Marca</h3>
+        <button class="modal-close" onclick="fecharModalCadastroMarca()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarMarca(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="marcaNome">Marca: <span class="cf-req">*</span></label>
+            <input type="text" id="marcaNome" placeholder="Nome da marca" required /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar Marca</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroMarca()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL CADASTRO GRUPO / CATEGORIA ═══════════════════════════════════ -->
+  <div id="modalCadastroGrupo" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10005" onclick="fecharModalCadastroGrupo()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Cadastro de Grupo / Categoria</h3>
+        <button class="modal-close" onclick="fecharModalCadastroGrupo()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="cadastrarGrupo(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="grupoNome">Grupo / Categoria: <span class="cf-req">*</span></label>
+            <input type="text" id="grupoNome" placeholder="Nome do grupo/categoria" required /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Cadastrar Grupo</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroGrupo()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA MARCA ═══════════════════════════════════════════════════ -->
+  <div id="modalBuscaMarca" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalBuscaMarca()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Marca</h3>
+        <button class="modal-close" onclick="fecharModalBuscaMarca()">✕</button>
+      </div>
+      <input type="text" id="buscaMarcaPickerInput" class="search-bar" placeholder="🔍 Buscar marca..." oninput="renderizarListaBuscaMarca(this.value)" />
+      <div id="listaBuscaMarcaPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novaMarcaDoPicker()">+ Nova Marca</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaMarca()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA GRUPO / CATEGORIA ═══════════════════════════════════════ -->
+  <div id="modalBuscaGrupo" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalBuscaGrupo()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Grupo / Categoria</h3>
+        <button class="modal-close" onclick="fecharModalBuscaGrupo()">✕</button>
+      </div>
+      <input type="text" id="buscaGrupoPickerInput" class="search-bar" placeholder="🔍 Buscar grupo/categoria..." oninput="renderizarListaBuscaGrupo(this.value)" />
+      <div id="listaBuscaGrupoPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novoGrupoDoPicker()">+ Novo Grupo</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaGrupo()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══ MODAL CONFIRMAÇÃO GLOBAL ════════════════════════════════════════════ -->
-  <div id="modalConfirmar" class="modal-overlay" style="display:none" onclick="event.stopPropagation()">
+  <div id="modalConfirmar" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10050" onclick="event.stopPropagation()">
     <div class="modal-box" style="max-width:400px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title" id="modalConfirmarTitulo">Confirmar</h3>
       </div>
       <p id="modalConfirmarMsg" style="padding:16px 24px 8px;color:var(--muted);font-size:.9rem;line-height:1.5"></p>
+      <div id="modalConfirmarSenhaWrap" style="display:none;padding:0 24px 8px">
+        <input type="password" id="modalConfirmarSenha" class="search-bar" style="width:100%"
+               placeholder="Digite sua senha para confirmar" autocomplete="current-password" />
+      </div>
       <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
         <button class="btn btn-secondary" id="modalConfirmarNao">Cancelar</button>
         <button class="btn" id="modalConfirmarSim" style="background:var(--danger);color:#fff">Confirmar</button>
@@ -1733,7 +1827,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO FORNECEDOR ════════════════════════════════════════════ -->
-  <div id="modalCadastroFornecedor" class="modal-overlay" style="display:none" onclick="fecharModalCadastroFornecedor()">
+  <div id="modalCadastroFornecedor" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroFornecedor()">
     <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Fornecedores</h3>
@@ -1787,7 +1881,7 @@
   </div>
 
   <!-- ═══ MODAL NOVA VENDA ══════════════════════════════════════════════════════ -->
-  <div id="modalNovaVenda" class="modal-overlay" style="display:none" onclick="fecharModalNovaVenda()">
+  <div id="modalNovaVenda" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalNovaVenda()">
     <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Nova Venda / NF-e</h3>
@@ -1802,7 +1896,9 @@
           <div class="cf-field cf-w-md"><label for="funcionarioVenda">Vendedor: <span class="cf-req">*</span></label>
             <select id="funcionarioVenda" required><option value="">Selecione o vendedor</option></select></div>
           <div class="cf-field cf-w-md"><label for="condicaoPagamentoVenda">Condição de Pagamento:</label>
-            <select id="condicaoPagamentoVenda"><option value="">À vista (sem parcelas)</option></select></div>
+            <select id="condicaoPagamentoVenda" onchange="_toggleFormaPagamentoVenda()"><option value="">À vista (sem parcelas)</option></select></div>
+          <div class="cf-field cf-w-md" id="wrapFormaPagamentoVenda"><label for="formaPagamentoVenda">Forma de Pagamento: <span class="cf-req">*</span></label>
+            <select id="formaPagamentoVenda"><option value="">Selecione...</option></select></div>
         </div>
 
         <hr class="cf-divider" />
@@ -1828,7 +1924,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO COLABORADOR ═══════════════════════════════════════════ -->
-  <div id="modalCadastroColaborador" class="modal-overlay" style="display:none" onclick="fecharModalCadastroColaborador()">
+  <div id="modalCadastroColaborador" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroColaborador()">
     <div class="modal-box" style="max-width:900px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Colaboradores</h3>
@@ -1913,7 +2009,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO PAÍS ══════════════════════════════════════════════════ -->
-  <div id="modalCadastroPais" class="modal-overlay" style="display:none;z-index:10030" onclick="fecharModalCadastroPais()">
+  <div id="modalCadastroPais" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10030" onclick="fecharModalCadastroPais()">
     <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Países</h3>
@@ -1948,7 +2044,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO ESTADO ══════════════════════════════════════════════════ -->
-  <div id="modalCadastroEstado" class="modal-overlay" style="display:none;z-index:10020" onclick="fecharModalCadastroEstado()">
+  <div id="modalCadastroEstado" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10020" onclick="fecharModalCadastroEstado()">
     <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Estados</h3>
@@ -1984,7 +2080,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO CIDADE ══════════════════════════════════════════════════ -->
-  <div id="modalCadastroCidade" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalCadastroCidade()">
+  <div id="modalCadastroCidade" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalCadastroCidade()">
     <div class="modal-box" style="max-width:680px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Cadastro de Cidades</h3>
@@ -2020,7 +2116,7 @@
   </div>
 
   <!-- ═══ MODAL BUSCA PAÍS ══════════════════════════════════════════════════════ -->
-  <div id="modalBuscaPais" class="modal-overlay" style="display:none;z-index:10030" onclick="fecharModalBuscaPais()">
+  <div id="modalBuscaPais" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10030" onclick="fecharModalBuscaPais()">
     <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Buscar País</h3>
@@ -2036,7 +2132,7 @@
   </div>
 
   <!-- ═══ MODAL BUSCA ESTADO ════════════════════════════════════════════════════ -->
-  <div id="modalBuscaEstado" class="modal-overlay" style="display:none;z-index:10020" onclick="fecharModalBuscaEstado()">
+  <div id="modalBuscaEstado" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10020" onclick="fecharModalBuscaEstado()">
     <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Buscar Estado</h3>
@@ -2052,7 +2148,7 @@
   </div>
 
   <!-- ═══ MODAL BUSCA CIDADE ════════════════════════════════════════════════════ -->
-  <div id="modalBuscaCidade" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalBuscaCidade()">
+  <div id="modalBuscaCidade" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalBuscaCidade()">
     <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Buscar Cidade</h3>
@@ -2068,7 +2164,7 @@
   </div>
 
   <!-- ═══ MODAL CADASTRO CONDIÇÃO DE PAGAMENTO ══════════════════════════════════ -->
-  <div id="modalCadastroCondicaoPagamento" class="modal-overlay" style="display:none" onclick="fecharModalCadastroCondicaoPagamento()">
+  <div id="modalCadastroCondicaoPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroCondicaoPagamento()">
     <div class="modal-box" style="max-width:780px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title" id="tituloModalCondicaoPagamento">Nova Condição de Pagamento</h3>
@@ -2112,7 +2208,7 @@
   </div>
 
   <!-- ═══ MODAL RÁPIDO — NOVA FORMA DE PAGAMENTO ════════════════════════════════ -->
-  <div id="modalCadastroFormaPagamento" class="modal-overlay" style="display:none;z-index:10010" onclick="fecharModalCadastroFormaPagamento()">
+  <div id="modalCadastroFormaPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalCadastroFormaPagamento()">
     <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Nova Forma de Pagamento</h3>
@@ -2132,7 +2228,7 @@
   </div>
 
   <!-- ═══ MODAL AJUSTE ESTOQUE ══════════════════════════════════════════════════ -->
-  <div id="modalAjusteEstoque" class="modal-overlay" style="display:none" onclick="fecharModalAjusteEstoque()">
+  <div id="modalAjusteEstoque" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalAjusteEstoque()">
     <div class="modal-box" style="max-width:560px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Registrar Ajuste de Estoque</h3>
@@ -2166,8 +2262,93 @@
     </div>
   </div>
 
+  <!-- ═══ MODAL ABRIR CAIXA ══════════════════════════════════════════════ -->
+  <div id="modalAbrirCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalAbrirCaixa()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Abrir Caixa</h3>
+        <button class="modal-close" onclick="fecharModalAbrirCaixa()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="confirmarAbrirCaixa(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="caixaValorInicial">Valor inicial (R$): <span class="cf-req">*</span></label>
+            <input type="number" id="caixaValorInicial" min="0" step="0.01" placeholder="0,00" required /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="caixaAberturaObs">Observações:</label>
+            <input type="text" id="caixaAberturaObs" placeholder="Opcional" /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Abrir Caixa</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalAbrirCaixa()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL FECHAR CAIXA ═════════════════════════════════════════════ -->
+  <div id="modalFecharCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalFecharCaixa()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Fechar Caixa</h3>
+        <button class="modal-close" onclick="fecharModalFecharCaixa()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="confirmarFecharCaixa(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label>Valor esperado pelo sistema:</label>
+            <div id="caixaValorEsperado" style="font-weight:700;font-size:1.05rem;padding:8px 0">R$ 0,00</div></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="caixaValorContado">Valor contado em caixa: <span class="cf-req">*</span></label>
+            <input type="number" id="caixaValorContado" min="0" step="0.01" placeholder="0,00" required oninput="_atualizarDiferencaCaixa()" /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label>Diferença:</label>
+            <div id="caixaDiferenca" style="font-weight:700;font-size:1.05rem;padding:8px 0">R$ 0,00</div></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="caixaFechamentoObs">Observações:</label>
+            <input type="text" id="caixaFechamentoObs" placeholder="Opcional" /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn" type="submit" style="background:var(--danger);color:#fff">Fechar Caixa</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalFecharCaixa()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL SANGRIA / SUPRIMENTO ═════════════════════════════════════ -->
+  <div id="modalMovimentoCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalMovimentoCaixa()">
+    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Novo Movimento — Sangria / Suprimento</h3>
+        <button class="modal-close" onclick="fecharModalMovimentoCaixa()">✕</button>
+      </div>
+      <form class="cf-form" onsubmit="confirmarMovimentoCaixa(event)">
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="movCaixaTipo">Tipo:</label>
+            <select id="movCaixaTipo">
+              <option value="SAIDA">Sangria (retirada)</option>
+              <option value="ENTRADA">Suprimento (reforço)</option>
+            </select></div>
+          <div class="cf-field cf-w-sm"><label for="movCaixaValor">Valor (R$): <span class="cf-req">*</span></label>
+            <input type="number" id="movCaixaValor" min="0.01" step="0.01" placeholder="0,00" required /></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="movCaixaMotivo">Motivo:</label>
+            <input type="text" id="movCaixaMotivo" placeholder="Opcional" /></div>
+        </div>
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit">Registrar Movimento</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalMovimentoCaixa()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ═══ MODAL MEU PERFIL ════════════════════════════════════════════════ -->
-  <div id="modalPerfilUsuario" class="modal-overlay" style="display:none" onclick="fecharPerfilUsuario()">
+  <div id="modalPerfilUsuario" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharPerfilUsuario()">
     <div class="modal-box kp-box" onclick="event.stopPropagation()">
 
       <!-- Cabeçalho -->
@@ -2292,7 +2473,7 @@
   </div>
 
   <!-- ═══ MODAL NOVO ORÇAMENTO ════════════════════════════════════════════════ -->
-  <div id="modalNovoOrcamento" class="modal-overlay" style="display:none" onclick="fecharModalNovoOrcamento()">
+  <div id="modalNovoOrcamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalNovoOrcamento()">
     <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title" id="modalOrcTitulo">Novo Orçamento</h3>
@@ -2341,7 +2522,7 @@
   </div>
 
   <!-- ═══ MODAL CONVERTER ORÇAMENTO ════════════════════════════════════════════ -->
-  <div id="modalConverterOrcamento" class="modal-overlay" style="display:none" onclick="fecharModalConverterOrcamento()">
+  <div id="modalConverterOrcamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalConverterOrcamento()">
     <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Converter em Venda</h3>
@@ -2363,7 +2544,7 @@
   </div>
 
   <!-- ═══ MODAL NOVO PEDIDO DE COMPRA ══════════════════════════════════════════ -->
-  <div id="modalNovoPedidoCompra" class="modal-overlay" style="display:none" onclick="fecharModalNovoPedidoCompra()">
+  <div id="modalNovoPedidoCompra" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalNovoPedidoCompra()">
     <div class="modal-box" style="max-width:860px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Novo Pedido de Compra</h3>
@@ -2410,7 +2591,7 @@
   </div>
 
   <!-- ═══ MODAL RECEBER PEDIDO DE COMPRA ═══════════════════════════════════════ -->
-  <div id="modalReceberPedido" class="modal-overlay" style="display:none" onclick="fecharModalReceberPedido()">
+  <div id="modalReceberPedido" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalReceberPedido()">
     <div class="modal-box" style="max-width:560px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Registrar Recebimento</h3>
@@ -2424,71 +2605,6 @@
       <div class="form-actions" style="padding:0 24px 20px;justify-content:flex-end;gap:10px">
         <button class="btn btn-secondary" onclick="fecharModalReceberPedido()">Cancelar</button>
         <button class="btn btn-primary" onclick="confirmarRecebimento()">Confirmar Recebimento</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ MODAL NOVA META ════════════════════════════════════════════════════ -->
-  <div id="modalMeta" class="modal-overlay" style="display:none" onclick="fecharModalMeta()">
-    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
-      <div class="modal-header">
-        <h3 class="modal-title" id="modalMetaTitulo">Nova Meta</h3>
-        <button class="modal-close" onclick="fecharModalMeta()">✕</button>
-      </div>
-      <form class="form-grid" onsubmit="salvarMeta(event)">
-        <div class="field full"><label for="metaTitulo">Título</label>
-          <input type="text" id="metaTitulo" placeholder="Ex: Meta de faturamento Q1" required /></div>
-        <div class="field"><label for="metaTipo">Tipo</label>
-          <select id="metaTipo">
-            <option value="FATURAMENTO">💰 Faturamento (R$)</option>
-            <option value="VENDAS">🧾 Número de Vendas</option>
-            <option value="CLIENTES_NOVOS">👥 Clientes Novos</option>
-            <option value="ESTOQUE">📦 Produtos em Estoque OK</option>
-          </select>
-        </div>
-        <div class="field"><label for="metaValor">Valor da Meta</label>
-          <input type="number" id="metaValor" placeholder="0,00" min="0" step="0.01" required /></div>
-        <div class="field"><label for="metaInicio">Período — Início</label>
-          <input type="date" id="metaInicio" required /></div>
-        <div class="field"><label for="metaFim">Período — Fim</label>
-          <input type="date" id="metaFim" required /></div>
-        <input type="hidden" id="metaId" />
-        <div class="field full"><div class="form-actions">
-          <button class="btn btn-primary" type="submit" id="btnSalvarMeta">Salvar</button>
-          <button class="btn btn-secondary" type="button" onclick="fecharModalMeta()">Cancelar</button>
-        </div></div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ═══ MODAL GERAR TOKEN ═══════════════════════════════════════════════════ -->
-  <div id="modalToken" class="modal-overlay" style="display:none" onclick="fecharModalToken()">
-    <div class="modal-box" style="max-width:460px;width:95%" onclick="event.stopPropagation()">
-      <div class="modal-header">
-        <h3 class="modal-title">Gerar Token de API</h3>
-        <button class="modal-close" onclick="fecharModalToken()">✕</button>
-      </div>
-      <form class="form-grid" onsubmit="gerarToken(event)" id="formToken">
-        <div class="field full"><label for="tokenNome">Nome / Descrição</label>
-          <input type="text" id="tokenNome" placeholder="Ex: Integração e-commerce" required /></div>
-        <div class="field"><label for="tokenEscopo">Escopo</label>
-          <select id="tokenEscopo">
-            <option value="LEITURA">Leitura (GET apenas)</option>
-            <option value="ESCRITA">Escrita (GET + POST/PUT)</option>
-            <option value="TOTAL">Total (todos os métodos)</option>
-          </select>
-        </div>
-        <div class="field"><label for="tokenExpira">Expira em (opcional)</label>
-          <input type="date" id="tokenExpira" /></div>
-        <div class="field full"><div class="form-actions">
-          <button class="btn btn-primary" type="submit">Gerar Token</button>
-          <button class="btn btn-secondary" type="button" onclick="fecharModalToken()">Cancelar</button>
-        </div></div>
-      </form>
-      <div id="tokenGeradoBox" style="display:none;padding:0 24px 20px">
-        <div style="font-size:.82rem;color:var(--muted);margin-bottom:8px">Token gerado — copie agora. <strong>Não será exibido novamente.</strong></div>
-        <div id="tokenGeradoValor" style="font-family:monospace;font-size:.78rem;word-break:break-all;padding:10px 12px;background:var(--surface-strong);border-radius:6px;border:1px solid var(--border)"></div>
-        <button class="btn btn-secondary" style="margin-top:10px;width:100%" onclick="copiarToken()">📋 Copiar Token</button>
       </div>
     </div>
   </div>

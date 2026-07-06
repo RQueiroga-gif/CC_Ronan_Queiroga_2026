@@ -19,3 +19,6 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# Relatórios gerados (npm run test:coverage) — não é código-fonte
+coverage/
