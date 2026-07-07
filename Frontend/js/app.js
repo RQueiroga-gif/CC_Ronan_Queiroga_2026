@@ -699,6 +699,28 @@ function iniciarAvisoSessao() {
   } catch { /* token malformado — ignora */ }
 }
 
+// Browsers suspendem timers (setTimeout) de abas em segundo plano — o refresh agendado em
+// iniciarAvisoSessao pode não disparar se o usuário deixar o ERP aberto e minimizado. Ao voltar
+// o foco, reavaliamos o token: se já expirou, desloga; se está perto de expirar, renova na hora.
+let _revalidandoSessao = false;
+async function _revalidarSessaoAoFocar() {
+  if (document.visibilityState !== 'visible' || _revalidandoSessao) return;
+  const token = localStorage.getItem(tokenStorageKey);
+  if (!token) return;
+  _revalidandoSessao = true;
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1]));
+    const restanteMs = exp * 1000 - Date.now();
+    if (restanteMs <= 0) { logout(); return; }
+    if (restanteMs < 10 * 60 * 1000) { // menos de 10 min restantes: renova imediatamente
+      const res = await fetchJson(`${API_BASE_URL}/auth/refresh`, { method: 'POST' });
+      if (res.token) { localStorage.setItem(tokenStorageKey, res.token); iniciarAvisoSessao(); }
+    }
+  } catch { /* token malformado ou refresh falhou — o próximo request trata o 401 */ }
+  finally { _revalidandoSessao = false; }
+}
+document.addEventListener('visibilitychange', _revalidarSessaoAoFocar);
+
 // ─── UTILITÁRIOS ───────────────────────────────────────────────────────────────
 
 /**
@@ -750,14 +772,28 @@ function getAuthHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+// Timeout padrão das chamadas à API. Sem isto, uma request que "pendura" (backend travado,
+// rede caída sem RST) deixa o botão em "Aguarde..." para sempre — o withLoading só libera
+// no finally de uma Promise que nunca resolve.
+const FETCH_TIMEOUT_MS = 15000;
+
+// fetch com AbortController — aborta após timeoutMs e traduz o AbortError numa mensagem clara.
+async function fetchComTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('O servidor demorou a responder. Tente novamente.');
+    throw new Error('Não foi possível conectar ao backend. Verifique se o servidor está rodando.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchJson(url, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...getAuthHeaders(), ...(options.headers || {}) };
-  let response;
-  try {
-    response = await fetch(url, { ...options, headers });
-  } catch {
-    throw new Error('Não foi possível conectar ao backend. Verifique se o servidor está rodando.');
-  }
+  const response = await fetchComTimeout(url, { ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) { logout(); throw new Error('Sessão expirada. Faça login novamente.'); }
@@ -769,15 +805,11 @@ async function fetchJson(url, options = {}) {
 
 // Upload de arquivo via multipart/form-data — não usa fetchJson porque o Content-Type
 // (com o boundary do multipart) precisa ser definido automaticamente pelo browser.
+// Timeout maior: upload de CSV grande pode legitimamente demorar mais que uma request normal.
 async function uploadArquivo(url, file, campo = 'arquivo') {
   const formData = new FormData();
   formData.append(campo, file);
-  let response;
-  try {
-    response = await fetch(url, { method: 'POST', headers: getAuthHeaders(), body: formData });
-  } catch {
-    throw new Error('Não foi possível conectar ao backend. Verifique se o servidor está rodando.');
-  }
+  const response = await fetchComTimeout(url, { method: 'POST', headers: getAuthHeaders(), body: formData }, 60000);
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) { logout(); throw new Error('Sessão expirada. Faça login novamente.'); }

@@ -1,10 +1,20 @@
 name: Backend CI
 
+# push só na main + pull_request cobre as demais branches — sem rodar tudo duas vezes
+# a cada push numa branch com PR aberto.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
-    branches: ['**']
+
+# GITHUB_TOKEN só de leitura (hardening padrão).
+permissions:
+  contents: read
+
+# Cancela runs obsoletos quando há pushes seguidos na mesma ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-test:
@@ -57,11 +67,21 @@ jobs:
             echo "JWT_EXPIRES_IN=8h"
             echo "ADMIN_LOGIN=admin_teste"
             echo "ADMIN_PASSWORD=admin_teste_123"
+            echo "BCRYPT_ROUNDS=10"
           } > .env.test
 
-      - name: Rodar testes
-        run: npm test
+      - name: Rodar testes com cobertura
+        run: npm run test:coverage
+
+      - name: Publicar relatório de cobertura
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: Backend/coverage/
+          retention-days: 7
 
       - name: Auditoria de dependências
-        run: npm audit --production
-        continue-on-error: true
+        # Falha o build só em vulnerabilidades high/critical — sinal sem ruído (antes era
+        # continue-on-error: true, ou seja, decorativo).
+        run: npm audit --omit=dev --audit-level=high

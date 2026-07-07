@@ -3,10 +3,12 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      # Obrigatórias (:?) — por consistência com JWT_SECRET/ADMIN_PASSWORD: se não pode subir
+      # com JWT fraco, também não deve subir com senha de banco padrão/fraca.
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?defina DB_ROOT_PASSWORD no .env}
       MYSQL_DATABASE: bd_kaneko_completo
       MYSQL_USER: ${DB_USER:-kaneko}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-kaneko}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
     volumes:
       - db_data:/var/lib/mysql
       - ./Backend/BD_completo_Kaneko.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
@@ -20,6 +22,9 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # init: true → tini como PID 1, que repassa SIGTERM ao node. Sem isto, o node como PID 1
+    # não recebe o sinal por padrão e o encerramento gracioso (server.js) nunca roda.
+    init: true
     depends_on:
       db:
         condition: service_healthy
@@ -30,9 +35,12 @@ services:
       DB_PORT: 3306
       DB_NAME: bd_kaneko_completo
       DB_USER: ${DB_USER:-kaneko}
-      DB_PASSWORD: ${DB_PASSWORD:-kaneko}
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      # 1 = exatamente um proxy à frente (o próprio publish de porta do compose já basta em muitos
+      # setups; aumente se houver nginx/traefik adicional). Sem isto o rate limit por IP quebra.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no .env}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000/app}
