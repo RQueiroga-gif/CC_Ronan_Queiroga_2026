@@ -97,11 +97,23 @@ function kanekoAuthHeaders() {
  * Faz fetch autenticado na API.
  * Redireciona para login em 401; lança erro em outras falhas.
  */
-async function kanekoFetch(path, opts = {}) {
-  const res = await fetch(`${KANEKO_API}${path}`, {
-    ...opts,
-    headers: { ...kanekoAuthHeaders(), ...(opts.headers ?? {}) },
-  });
+async function kanekoFetch(path, opts = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(`${KANEKO_API}${path}`, {
+      ...opts,
+      headers: { ...kanekoAuthHeaders(), ...(opts.headers ?? {}) },
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw new Error(e.name === 'AbortError'
+      ? 'O servidor demorou a responder. Tente novamente.'
+      : 'Não foi possível conectar ao backend.');
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) { kanekoLogout(); return null; }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

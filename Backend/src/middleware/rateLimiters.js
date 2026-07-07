@@ -4,8 +4,10 @@ const rateLimit = require('express-rate-limit');
 const env = require('../config/env');
 
 // Nos testes automatizados (Jest), cada arquivo faz várias chamadas de login/API em
-// segundos — sem isso, os próprios rate limiters bloqueariam a suíte de testes.
-const skipEmTeste = () => env.NODE_ENV === 'test';
+// segundos — sem isso, os próprios rate limiters bloqueariam a suíte de testes. Mas o skip
+// lê a env a cada request, então um teste pode reativar o limitador pontualmente com
+// process.env.RATE_LIMIT_DISABLED = '0' para verificar que ele realmente responde 429.
+const skipEmTeste = () => env.NODE_ENV === 'test' && process.env.RATE_LIMIT_DISABLED !== '0';
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, max: 5,

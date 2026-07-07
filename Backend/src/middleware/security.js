@@ -7,19 +7,24 @@ const db  = require('../config/db');
 function corsMiddleware() {
   return cors({
     origin(origin, cb) {
+      // cb(null, false) — e não cb(new Error) — porque uma origem não permitida NÃO é um erro
+      // de servidor: o navegador já bloqueia a resposta. Lançar Error faria cair no error
+      // handler como 500 e poluiria os logs com falsos erros a cada request cross-origin.
       if (!origin || env.CORS_ORIGINS.has(origin)) return cb(null, true);
-      return cb(new Error('Origem não permitida pelo CORS'));
+      return cb(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    maxAge: 86400, // cacheia o preflight (OPTIONS) por 24h — menos ida-e-volta em cada request
   });
 }
 
 function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
+  // X-XSS-Protection foi removido: o auditor XSS legado do Chrome/Edge foi descontinuado
+  // (chegou a introduzir vulnerabilidades próprias). A proteção real é a CSP abaixo.
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   // Só tem efeito quando servido por HTTPS (navegador ignora em HTTP puro) — já deixa
@@ -37,6 +42,7 @@ function securityHeaders(req, res, next) {
 }
 
 const SKIP_LOG = new Set(['/api/logs', '/api/logs/atividades', '/health']);
+const MAX_LOGS_MANTIDOS = 2000;
 
 function requestLogger(req, res, next) {
   if (SKIP_LOG.has(req.path)) return next();
@@ -47,18 +53,30 @@ function requestLogger(req, res, next) {
     const tipo   = sc >= 500 ? 'ERRO' : sc >= 400 ? 'AVISO' : 'ACESSO';
     const nivel  = sc >= 500 ? 'ERROR' : sc >= 400 ? 'WARN' : 'INFO';
     const usuario = req.user?.login ?? null;
-    const ip      = req.headers['x-forwarded-for']?.split(',')[0].trim() ?? req.ip ?? null;
+    // req.ip já resolve X-Forwarded-For corretamente QUANDO 'trust proxy' está configurado
+    // (ver server.js). Nunca ler o header manualmente: sem trust proxy ele é forjável pelo cliente.
+    const ip      = req.ip ?? null;
     db.pool.query(
       'INSERT INTO logs (tipo,nivel,metodo,rota,status_code,duracao_ms,usuario,ip) VALUES (?,?,?,?,?,?,?,?)',
       [tipo, nivel, req.method, req.path, sc, Date.now() - t0, usuario, ip]
     ).catch(() => {});
-    if (Math.random() < 0.005) {
-      db.pool.query(
-        'DELETE FROM logs WHERE id NOT IN (SELECT id FROM (SELECT id FROM logs ORDER BY id DESC LIMIT 2000) AS _t)'
-      ).catch(() => {});
-    }
   });
   next();
 }
 
-module.exports = { corsMiddleware, securityHeaders, requestLogger };
+// Poda de logs determinística (fora do caminho da request): a cada hora mantém apenas os
+// mais recentes. Antes era um sorteio Math.random()<0.005 dentro de cada request — imprevisível
+// (podia não disparar por dias) e no caminho quente. unref() para não segurar o processo vivo.
+function iniciarPodaDeLogs(intervaloMs = 60 * 60 * 1000) {
+  const timer = setInterval(() => {
+    if (!db.pool) return;
+    db.pool.query(
+      'DELETE FROM logs WHERE id NOT IN (SELECT id FROM (SELECT id FROM logs ORDER BY id DESC LIMIT ?) AS _t)',
+      [MAX_LOGS_MANTIDOS]
+    ).catch(() => {});
+  }, intervaloMs);
+  timer.unref();
+  return timer;
+}
+
+module.exports = { corsMiddleware, securityHeaders, requestLogger, iniciarPodaDeLogs };

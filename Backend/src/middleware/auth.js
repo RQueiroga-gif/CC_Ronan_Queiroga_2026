@@ -18,7 +18,7 @@ async function requireAuth(req, res, next) {
   if (!h?.startsWith('Bearer ')) return res.status(401).json({ error: 'Autenticação necessária' });
   const valor = h.split(' ')[1];
   try {
-    const payload = jwt.verify(valor, env.JWT_SECRET);
+    const payload = jwt.verify(valor, env.JWT_SECRET, { algorithms: [env.JWT_ALGORITHM] });
     // Token efêmero emitido entre "senha ok" e "código 2FA confirmado" — nunca serve como
     // sessão de verdade, mesmo que alguém tente usá-lo direto num header Authorization.
     if (payload.pending2FA) return res.status(401).json({ error: 'Autenticação necessária' });

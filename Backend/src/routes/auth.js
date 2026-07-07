@@ -14,8 +14,9 @@ const { requireAuth, hashApiToken } = require('../middleware/auth');
 const { asyncHandler } = require('../utils/http');
 const { logEvent } = require('../utils/logs');
 const { montarRespostaLogin } = require('../services/authSession');
+const { validarPoliticaSenha } = require('../validations/senha');
 
-const { ADMIN_LOGIN, JWT_SECRET, JWT_EXPIRES_IN, FRONTEND_URL } = env;
+const { ADMIN_LOGIN, JWT_SECRET, JWT_EXPIRES_IN, JWT_ALGORITHM, JWT_MAX_SESSION_HOURS, BCRYPT_ROUNDS, FRONTEND_URL } = env;
 
 const router = express.Router();
 
@@ -24,19 +25,39 @@ const router = express.Router();
 const MAX_TENTATIVAS_LOGIN = 5;
 const BLOQUEIO_MINUTOS = 15;
 
+// req.ip já resolve X-Forwarded-For corretamente QUANDO 'trust proxy' está configurado
+// (ver server.js). Nunca ler o header manualmente: sem trust proxy ele é forjável.
+const ipDaReq = (req) => req.ip ?? null;
+
+// Lockout do super-admin do .env em memória: ele não tem linha em `usuarios`, então não pode
+// usar as colunas tentativas_login/bloqueado_ate. O estado reinicia com o processo, o que é
+// aceitável — o objetivo é travar brute-force sustentado, não sobreviver a restarts.
+const adminLock = { tentativas: 0, bloqueadoAte: 0 };
+
 // ─── LOGIN ─────────────────────────────────────────────────────────────────────
 router.post('/auth/login', loginLimiter, asyncHandler(async (req, res) => {
   const { login, senha } = req.body;
-  const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() ?? req.ip ?? null;
+  const ip = ipDaReq(req);
   if (!login || !senha) return res.status(400).json({ error: 'Login e senha são obrigatórios' });
 
-  // Super-admin (env)
+  // Super-admin (env) — com lockout em memória (a conta mais valiosa não pode ser o único
+  // alvo sem trava por conta; o loginLimiter por IP sozinho é burlável rotacionando IPs).
   if (login === ADMIN_LOGIN) {
+    if (Date.now() < adminLock.bloqueadoAte) {
+      logEvent('AUTH', 'WARN', { metodo: 'POST', rota: '/auth/login', status_code: 423, usuario: login, ip, mensagem: 'Admin bloqueado por excesso de tentativas' });
+      return res.status(423).json({ error: 'Conta bloqueada temporariamente por excesso de tentativas. Tente novamente em alguns minutos.' });
+    }
     const ok = await bcrypt.compare(senha, db.ADMIN_HASH);
     if (ok) {
-      const token = jwt.sign({ login, perfil: 'ADMIN' }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+      adminLock.tentativas = 0;
+      const token = jwt.sign({ login, perfil: 'ADMIN' }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN, algorithm: JWT_ALGORITHM });
       logEvent('AUTH', 'INFO', { metodo: 'POST', rota: '/auth/login', status_code: 200, usuario: login, ip });
       return res.json({ token, user: { login, perfil: 'ADMIN' } });
+    }
+    adminLock.tentativas += 1;
+    if (adminLock.tentativas >= MAX_TENTATIVAS_LOGIN) {
+      adminLock.tentativas = 0;
+      adminLock.bloqueadoAte = Date.now() + BLOQUEIO_MINUTOS * 60 * 1000;
     }
     logEvent('AUTH', 'WARN', { metodo: 'POST', rota: '/auth/login', status_code: 401, usuario: login, ip, mensagem: 'Senha incorreta (admin)' });
     return res.status(401).json({ error: 'Login ou senha inválidos' });
@@ -54,6 +75,9 @@ router.post('/auth/login', loginLimiter, asyncHandler(async (req, res) => {
   `, [login]);
 
   if (!rows.length) {
+    // Compara contra um hash fictício para o tempo de resposta ser igual ao de um login
+    // existente — senão a diferença de timing (com/sem bcrypt) denuncia quais logins são reais.
+    await bcrypt.compare(senha, db.DUMMY_HASH);
     logEvent('AUTH', 'WARN', { metodo: 'POST', rota: '/auth/login', status_code: 401, usuario: login, ip, mensagem: 'Usuário não encontrado' });
     return res.status(401).json({ error: 'Login ou senha inválidos' });
   }
@@ -86,7 +110,7 @@ router.post('/auth/login', loginLimiter, asyncHandler(async (req, res) => {
   // não emite o token de sessão real ainda, só um token efêmero (5min) que só serve pra trocar
   // pelo token de verdade em /auth/login/2fa depois do código confirmado.
   if (u.two_factor_enabled) {
-    const tempToken = jwt.sign({ id_usuario: u.id_usuario, pending2FA: true }, JWT_SECRET, { expiresIn: '5m' });
+    const tempToken = jwt.sign({ id_usuario: u.id_usuario, pending2FA: true }, JWT_SECRET, { expiresIn: '5m', algorithm: JWT_ALGORITHM });
     logEvent('AUTH', 'INFO', { metodo: 'POST', rota: '/auth/login', status_code: 200, usuario: login, ip, mensagem: 'Aguardando código 2FA' });
     return res.json({ requiresTwoFactor: true, tempToken });
   }
@@ -101,15 +125,16 @@ router.post('/auth/login/2fa', loginLimiter, asyncHandler(async (req, res) => {
 
   let payload;
   try {
-    payload = jwt.verify(tempToken, JWT_SECRET);
+    payload = jwt.verify(tempToken, JWT_SECRET, { algorithms: [JWT_ALGORITHM] });
   } catch {
     return res.status(401).json({ error: 'Sessão de login expirada — faça login novamente' });
   }
   if (!payload.pending2FA) return res.status(400).json({ error: 'Token inválido para esta operação' });
 
+  const ip = ipDaReq(req);
   const [rows] = await db.pool.query(`
     SELECT u.id_usuario, u.login, u.status, u.perfil, u.permissoes_extra, u.token_version,
-           u.two_factor_enabled, u.two_factor_secret, f.funcionario AS nome
+           u.two_factor_enabled, u.two_factor_secret, u.tentativas_login, u.bloqueado_ate, f.funcionario AS nome
     FROM usuarios u
     LEFT JOIN funcionarios f ON f.id_funcionario = u.id_funcionario
     WHERE u.id_usuario = ?
@@ -118,13 +143,26 @@ router.post('/auth/login/2fa', loginLimiter, asyncHandler(async (req, res) => {
   if (!u || u.status !== 'ATIVO' || !u.two_factor_enabled) {
     return res.status(401).json({ error: 'Sessão de login expirada — faça login novamente' });
   }
+  if (u.bloqueado_ate && new Date(u.bloqueado_ate) > new Date()) {
+    return res.status(423).json({ error: 'Conta bloqueada temporariamente por excesso de tentativas. Tente novamente mais tarde.' });
+  }
+  // Sem esta trava, um atacante que já tem a senha (o cenário exato para o qual o 2FA existe)
+  // pode forçar os 10^6 códigos TOTP dentro dos 5 min do tempToken, rotacionando IPs para
+  // driblar o loginLimiter. Reutiliza o mesmo lockout por conta do login primário.
   if (!authenticator.check(String(code), u.two_factor_secret)) {
-    logEvent('AUTH', 'WARN', { metodo: 'POST', rota: '/auth/login/2fa', status_code: 401, usuario: u.login, mensagem: 'Código 2FA incorreto' });
+    const tentativas = (u.tentativas_login || 0) + 1;
+    const bloquear = tentativas >= MAX_TENTATIVAS_LOGIN;
+    await db.pool.query(
+      'UPDATE usuarios SET tentativas_login = ?, bloqueado_ate = ? WHERE id_usuario = ?',
+      [bloquear ? 0 : tentativas, bloquear ? new Date(Date.now() + BLOQUEIO_MINUTOS * 60 * 1000) : null, u.id_usuario]
+    );
+    logEvent('AUTH', 'WARN', { metodo: 'POST', rota: '/auth/login/2fa', status_code: bloquear ? 423 : 401, usuario: u.login, ip, mensagem: bloquear ? 'Código 2FA incorreto — conta bloqueada' : 'Código 2FA incorreto' });
+    if (bloquear) return res.status(423).json({ error: `Muitas tentativas incorretas. Conta bloqueada por ${BLOQUEIO_MINUTOS} minutos.` });
     return res.status(401).json({ error: 'Código incorreto' });
   }
 
-  await db.pool.query('UPDATE usuarios SET ultimo_acesso = NOW() WHERE id_usuario = ?', [u.id_usuario]);
-  logEvent('AUTH', 'INFO', { metodo: 'POST', rota: '/auth/login/2fa', status_code: 200, usuario: u.login });
+  await db.pool.query('UPDATE usuarios SET ultimo_acesso = NOW(), tentativas_login = 0, bloqueado_ate = NULL WHERE id_usuario = ?', [u.id_usuario]);
+  logEvent('AUTH', 'INFO', { metodo: 'POST', rota: '/auth/login/2fa', status_code: 200, usuario: u.login, ip });
   res.json(montarRespostaLogin(u));
 }));
 
@@ -134,17 +172,15 @@ router.put('/auth/senha', requireAuth, authActionLimiter, asyncHandler(async (re
   const { senha_atual, nova_senha } = req.body;
   if (!senha_atual || !nova_senha)
     return res.status(400).json({ error: 'Informe a senha atual e a nova senha' });
-  if (nova_senha.length < 8)
-    return res.status(400).json({ error: 'Nova senha deve ter ao menos 8 caracteres' });
-  if (!/[A-Za-z]/.test(nova_senha) || !/[0-9]/.test(nova_senha))
-    return res.status(400).json({ error: 'Nova senha deve conter letras e números' });
+  const erroSenha = validarPoliticaSenha(nova_senha);
+  if (erroSenha) return res.status(400).json({ error: erroSenha });
   if (req.user.login === ADMIN_LOGIN)
     return res.status(400).json({ error: 'Senha do admin deve ser alterada no arquivo .env' });
   const [rows] = await db.pool.query('SELECT senha_hash FROM usuarios WHERE id_usuario = ?', [req.user.id_usuario]);
   if (!rows.length) return res.status(404).json({ error: 'Usuário não encontrado' });
   const ok = await bcrypt.compare(senha_atual, rows[0].senha_hash);
   if (!ok) return res.status(401).json({ error: 'Senha atual incorreta' });
-  const hash = await bcrypt.hash(nova_senha, 10);
+  const hash = await bcrypt.hash(nova_senha, BCRYPT_ROUNDS);
   // Bump no token_version invalida o token atual — o cliente precisa logar de novo com a nova senha.
   await db.pool.query(
     'UPDATE usuarios SET senha_hash = ?, token_version = token_version + 1 WHERE id_usuario = ?',
@@ -182,9 +218,8 @@ router.post('/auth/esqueci-senha', loginLimiter, asyncHandler(async (req, res) =
 router.post('/auth/resetar-senha', loginLimiter, asyncHandler(async (req, res) => {
   const { token, nova_senha } = req.body;
   if (!token || !nova_senha) return res.status(400).json({ error: 'Token e nova senha são obrigatórios' });
-  if (nova_senha.length < 8) return res.status(400).json({ error: 'Nova senha deve ter ao menos 8 caracteres' });
-  if (!/[A-Za-z]/.test(nova_senha) || !/[0-9]/.test(nova_senha))
-    return res.status(400).json({ error: 'Nova senha deve conter letras e números' });
+  const erroSenha = validarPoliticaSenha(nova_senha);
+  if (erroSenha) return res.status(400).json({ error: erroSenha });
 
   const [[u]] = await db.pool.query(
     'SELECT id_usuario FROM usuarios WHERE reset_token = ? AND reset_token_expira >= NOW()',
@@ -192,7 +227,7 @@ router.post('/auth/resetar-senha', loginLimiter, asyncHandler(async (req, res) =
   );
   if (!u) return res.status(400).json({ error: 'Link inválido ou expirado — solicite a redefinição novamente' });
 
-  const hash = await bcrypt.hash(nova_senha, 10);
+  const hash = await bcrypt.hash(nova_senha, BCRYPT_ROUNDS);
   await db.pool.query(
     `UPDATE usuarios SET senha_hash = ?, token_version = token_version + 1,
        reset_token = NULL, reset_token_expira = NULL WHERE id_usuario = ?`,
@@ -202,8 +237,17 @@ router.post('/auth/resetar-senha', loginLimiter, asyncHandler(async (req, res) =
 }));
 
 router.post('/auth/refresh', requireAuth, authActionLimiter, asyncHandler(async (req, res) => {
-  const { id_usuario, login, perfil, permissoesExtra, tv } = req.user;
-  const token = jwt.sign({ id_usuario, login, perfil, permissoesExtra, tv }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  const { id_usuario, login, perfil, permissoesExtra, tv, sessIat } = req.user;
+  // Teto absoluto de sessão: renova o token deslizante, mas nunca além de JWT_MAX_SESSION_HOURS
+  // a partir do login original — um token roubado deixa de ser renovável indefinidamente.
+  const inicio = sessIat ?? Math.floor(Date.now() / 1000);
+  if (Date.now() / 1000 - inicio > JWT_MAX_SESSION_HOURS * 3600) {
+    return res.status(401).json({ error: 'Sessão máxima atingida — faça login novamente' });
+  }
+  const token = jwt.sign(
+    { id_usuario, login, perfil, permissoesExtra, tv, sessIat: inicio },
+    JWT_SECRET, { expiresIn: JWT_EXPIRES_IN, algorithm: JWT_ALGORITHM }
+  );
   res.json({ token });
 }));
 
