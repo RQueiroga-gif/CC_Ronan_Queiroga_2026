@@ -7,6 +7,18 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
+// Erro de negócio com status HTTP explícito e mensagem segura para o cliente. Permite que
+// os services (fora das rotas) sinalizem "produto não encontrado" (404) ou "estoque
+// insuficiente" (400) sem conhecer o objeto `res` — o error handler central traduz.
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+    this.expose = true; // mensagem é segura para exibir ao cliente
+  }
+}
+
 // "YYYY-MM-DD" a partir do horário LOCAL do servidor — nunca use Date#toISOString()
 // para isso: ele converte para UTC antes de fatiar a data, o que em fusos negativos
 // (ex.: Brasília, UTC-3) empurra a data para o dia anterior sempre que o horário local
@@ -21,6 +33,9 @@ function dataLocalISO(date = new Date()) {
 }
 
 function sendError(res, err, status = 500) {
+  // Erro de negócio já com status e mensagem seguros (HttpError) — repassa direto.
+  if (err.expose && err.status)
+    return res.status(err.status).json({ error: err.message });
   if (err.code === 'LIMIT_FILE_SIZE')
     return res.status(400).json({ error: 'Arquivo muito grande (máximo 2MB)' });
   if (err.code === 'ER_DUP_ENTRY') {
@@ -39,7 +54,9 @@ function sendError(res, err, status = 500) {
     return res.status(409).json({ error: 'Não é possível remover: registro em uso por outros dados' });
   if (err.sqlState === '45000')
     return res.status(400).json({ error: err.message });
-  console.error(env.NODE_ENV === 'production' ? err.message : err);
+  // Loga o stack COMPLETO no servidor mesmo em produção — é exatamente a informação
+  // necessária para depurar um 500. O cliente continua recebendo só a mensagem genérica.
+  console.error(err);
   res.status(status).json({ error: env.NODE_ENV === 'production' ? 'Erro interno do servidor' : err.message });
 }
 
@@ -75,4 +92,4 @@ async function paginatedQuery(table, cols, searchFields, search, orderBy, page, 
   return { rows, total };
 }
 
-module.exports = { asyncHandler, dataLocalISO, sendError, buildUpdate, paginatedQuery, csvLinha };
+module.exports = { asyncHandler, HttpError, dataLocalISO, sendError, buildUpdate, paginatedQuery, csvLinha };

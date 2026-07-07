@@ -3,10 +3,12 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
+const env = require('../config/env');
 const { requirePerfil, MODULOS_EXTRA_VALIDOS, validarPermissoesExtra, requireSenhaConfirmacao } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { strictLimiter } = require('../middleware/rateLimiters');
 const { schemas, FIELDS } = require('../validations/schemas');
+const { validarPoliticaSenha } = require('../validations/senha');
 const { asyncHandler, buildUpdate } = require('../utils/http');
 const { registrarAuditoria, registrarExclusao } = require('../services/auditoria');
 
@@ -29,7 +31,7 @@ router.post('/api/usuarios', requirePerfil(['ADMIN']), validate(schemas.usuario)
   let permissoesExtra;
   try { permissoesExtra = validarPermissoesExtra(req.body.permissoes_extra); }
   catch (e) { return res.status(400).json({ error: e.message }); }
-  const hash = await bcrypt.hash(senha, 10);
+  const hash = await bcrypt.hash(senha, env.BCRYPT_ROUNDS);
   const [r] = await db.pool.query(
     'INSERT INTO usuarios (login,senha_hash,perfil,email_login,id_funcionario,status,permissoes_extra) VALUES (?,?,?,?,?,?,?)',
     [login, hash, perfil, email_login||null, id_funcionario||null, status||'ATIVO', JSON.stringify(permissoesExtra)]
@@ -50,8 +52,9 @@ router.put('/api/usuarios/:id', requirePerfil(['ADMIN']), asyncHandler(async (re
   if (id_funcionario !== undefined) updates.id_funcionario = id_funcionario || null;
   if (status)         updates.status          = status;
   if (senha) {
-    if (senha.length < 8) return res.status(400).json({ error: 'Senha deve ter ao menos 8 caracteres' });
-    updates.senha_hash = await bcrypt.hash(senha, 10);
+    const erroSenha = validarPoliticaSenha(senha);
+    if (erroSenha) return res.status(400).json({ error: erroSenha });
+    updates.senha_hash = await bcrypt.hash(senha, env.BCRYPT_ROUNDS);
   }
   const upd = buildUpdate(updates, [...FIELDS.usuario, 'senha_hash']);
   if (!upd) return res.status(400).json({ error: 'Nenhum campo para atualizar' });

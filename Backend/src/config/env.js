@@ -28,6 +28,24 @@ const DB_PORT        = process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306;
 const JWT_SECRET_FALLBACK = 'kaneko-default-secret';
 const JWT_SECRET     = process.env.JWT_SECRET     || JWT_SECRET_FALLBACK;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
+// Algoritmo fixo (segredo simétrico) — impede que um token forjado peça outro algoritmo.
+const JWT_ALGORITHM  = 'HS256';
+// Teto absoluto da sessão: /auth/refresh renova o token deslizante, mas nunca além disto
+// a partir do login original — um token roubado deixa de ser renovável para sempre.
+const JWT_MAX_SESSION_HOURS = Number(process.env.JWT_MAX_SESSION_HOURS || 24);
+
+// Custo do bcrypt centralizado (antes estava "10" espalhado por 5 arquivos). 12 é o
+// padrão recomendado atual; ajustável por ambiente conforme a CPU do servidor.
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS || 12);
+
+// Nº de proxies confiáveis à frente do app (nginx/traefik/etc). Sem isto, req.ip é o IP
+// do proxy e o rate limit/lockout por IP passa a ser compartilhado por todos os usuários.
+// Vazio = acesso direto (não confia em X-Forwarded-For).
+const TRUST_PROXY = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 0;
+
+// Em teste, o rate limiting fica desligado por padrão (senão a própria suíte se auto-bloqueia),
+// mas um teste pontual pode reativá-lo com process.env.RATE_LIMIT_DISABLED = '0'.
+const RATE_LIMIT_DISABLED = NODE_ENV === 'test';
 
 const ADMIN_LOGIN    = process.env.ADMIN_LOGIN    || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -57,6 +75,8 @@ module.exports = {
   PORT, NODE_ENV, FRONTEND_DIR, CORS_ORIGINS,
   DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, DB_PORT,
   JWT_SECRET_FALLBACK, JWT_SECRET, JWT_EXPIRES_IN,
+  JWT_ALGORITHM, JWT_MAX_SESSION_HOURS, BCRYPT_ROUNDS,
+  TRUST_PROXY, RATE_LIMIT_DISABLED,
   ADMIN_LOGIN, ADMIN_PASSWORD, FRONTEND_URL,
   SMTP_CONFIGURADO,
 };

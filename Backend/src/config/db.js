@@ -10,10 +10,14 @@ const env    = require('./env');
 const db = {
   pool: undefined,
   ADMIN_HASH: undefined,
+  // Hash fixo comparado quando o login não existe, para o tempo de resposta ser igual ao
+  // de um login existente (senão o timing denuncia quais logins são reais — enumeração).
+  DUMMY_HASH: undefined,
 };
 
 async function initDatabase() {
-  db.ADMIN_HASH = await bcrypt.hash(env.ADMIN_PASSWORD, 10);
+  db.ADMIN_HASH = await bcrypt.hash(env.ADMIN_PASSWORD, env.BCRYPT_ROUNDS);
+  db.DUMMY_HASH = await bcrypt.hash('senha-fantasma-para-equalizar-timing', env.BCRYPT_ROUNDS);
 
   const tmp = await mysql.createConnection({
     host: env.DB_HOST, user: env.DB_USER, password: env.DB_PASSWORD, port: env.DB_PORT,
@@ -249,8 +253,14 @@ async function garantirColunas(tabela, colunas) {
   );
   const jaExiste = new Set(existentes.map((c) => c.COLUMN_NAME));
   for (const nome of nomes) {
-    if (!jaExiste.has(nome)) {
+    if (jaExiste.has(nome)) continue;
+    try {
       await db.pool.query(`ALTER TABLE ${tabela} ADD COLUMN ${nome} ${colunas[nome]}`);
+    } catch (err) {
+      // Corrida check-then-act: outro processo/container pode ter adicionado a mesma coluna
+      // entre o SELECT acima e este ALTER. Duplicidade aqui é benigna — a coluna existe, que
+      // é o objetivo. Qualquer outro erro é real e deve propagar.
+      if (err.code !== 'ER_DUP_FIELDNAME') throw err;
     }
   }
 }
