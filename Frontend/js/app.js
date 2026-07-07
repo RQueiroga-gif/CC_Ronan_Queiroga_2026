@@ -1361,37 +1361,46 @@ async function carregarResumoCaixa() {
     const movimentos = document.getElementById('caixaMovimentos');
     if (resumo) {
       const caixa = data.caixa;
+      const aberto = caixa?.status === 'ABERTO';
+      const pillClasse = !caixa ? '' : aberto ? 'aberto' : 'fechado';
+      const pillTexto  = !caixa ? 'Sem caixa aberto' : aberto ? 'Aberto' : 'Fechado';
+      const displayClasse = !caixa ? 'zerado' : aberto ? '' : 'fechado';
+      const desde = caixa?.data_abertura
+        ? new Date(caixa.data_abertura).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : null;
       resumo.innerHTML = `
-        <div class="card" style="padding:14px">
-          <div class="dash-label">Status</div>
-          <div style="font-size:1.05rem;font-weight:700">${caixa ? (caixa.status === 'ABERTO' ? 'Aberto' : 'Fechado') : 'Sem caixa'}</div>
-        </div>
-        <div class="card" style="padding:14px">
-          <div class="dash-label">Valor inicial</div>
-          <div style="font-size:1.05rem;font-weight:700">${formatCurrency(caixa?.valor_inicial || 0)}</div>
-        </div>
-        <div class="card" style="padding:14px">
-          <div class="dash-label">Valor atual</div>
-          <div style="font-size:1.05rem;font-weight:700">${formatCurrency(data.valor_atual || 0)}</div>
-        </div>
-        <div class="card" style="padding:14px">
-          <div class="dash-label">Movimentos</div>
-          <div style="font-size:1.05rem;font-weight:700">${data.qtd_movimentos || 0}</div>
+        <div class="caixa-painel">
+          <div class="caixa-painel-top">
+            <span class="caixa-status-pill ${pillClasse}"><span class="dot"></span>${pillTexto}</span>
+            ${desde && aberto ? `<span class="caixa-painel-meta">Aberto em ${desde}</span>` : ''}
+          </div>
+          <div class="caixa-display-label">Valor em caixa</div>
+          <div class="caixa-display ${displayClasse}">${formatCurrency(data.valor_atual || 0)}</div>
+          <div class="caixa-painel-sub">
+            <div class="caixa-painel-sub-item">
+              <span class="caixa-painel-sub-label">Valor inicial</span>
+              <span class="caixa-painel-sub-val">${formatCurrency(caixa?.valor_inicial || 0)}</span>
+            </div>
+            <div class="caixa-painel-sub-item">
+              <span class="caixa-painel-sub-label">Movimentos</span>
+              <span class="caixa-painel-sub-val">${data.qtd_movimentos || 0}</span>
+            </div>
+          </div>
         </div>`;
     }
     if (movimentos) {
       movimentos.innerHTML = !data.movimentos?.length
-        ? '<div style="padding:16px;color:var(--muted)">Nenhum movimento registrado.</div>'
-        : `<table class="table">
-            <thead><tr><th>Tipo</th><th>Descrição</th><th>Forma de Pagamento</th><th>Venda</th><th>Valor</th></tr></thead>
-            <tbody>${data.movimentos.map((m) => `<tr>
-              <td>${escapeHtml(m.tipo)}</td>
-              <td>${escapeHtml(m.descricao || '—')}</td>
-              <td>${escapeHtml(m.forma_pagamento || '—')}</td>
-              <td>${m.id_venda ? `#${escapeHtml(String(m.id_venda))}` : '—'}</td>
-              <td>${formatCurrency(m.valor)}</td>
-            </tr>`).join('')}</tbody>
-          </table>`;
+        ? '<div style="padding:24px;text-align:center;color:var(--muted)">Nenhum movimento registrado.</div>'
+        : data.movimentos.map((m) => {
+            const ent = m.tipo === 'ENTRADA';
+            return `<div class="caixa-fita-linha">
+              <span class="caixa-fita-tipo ${ent ? 'entrada' : 'saida'}">${ent ? 'Entrada' : 'Saída'}</span>
+              <span>${escapeHtml(m.descricao || '—')}</span>
+              <span>${escapeHtml(m.forma_pagamento || '—')}</span>
+              <span>${m.id_venda ? `#${escapeHtml(String(m.id_venda))}` : '—'}</span>
+              <span class="caixa-fita-valor ${ent ? 'entrada' : 'saida'}">${ent ? '+' : '−'} ${formatCurrency(m.valor)}</span>
+            </div>`;
+          }).join('');
     }
     const aberto = Boolean(data.caixa_aberta);
     const btnAbrir = document.getElementById('btnAbrirCaixa');
@@ -5551,14 +5560,17 @@ async function carregarContagemNotificacoes() {
   } catch { /* silencioso */ }
 }
 
-async function toggleNotificacoes() {
+async function toggleNotificacoes(e) {
+  if (e?.stopPropagation) e.stopPropagation();
+
   const panel = document.getElementById('notifDropdown');
   if (panel) {
     panel.remove();
+    document.removeEventListener('click', _fecharNotifFora);
     return;
   }
 
-  const btn = document.querySelector('[onclick="toggleNotificacoes()"]');
+  const btn = document.querySelector('[onclick="toggleNotificacoes(event)"]');
   const wrap = btn?.closest('.topbar-icon-btn')?.parentElement || document.body;
 
   const dropdown = document.createElement('div');
@@ -5580,14 +5592,22 @@ async function toggleNotificacoes() {
   }
 
   document.body.appendChild(dropdown);
-  document.addEventListener('click', _fecharNotifFora, { once: true });
+  setTimeout(() => {
+    document.addEventListener('click', _fecharNotifFora);
+  }, 0);
 
   await _carregarListaNotificacoes();
 }
 
 function _fecharNotifFora(e) {
   const d = document.getElementById('notifDropdown');
-  if (d && !d.contains(e.target)) d.remove();
+  if (!d) {
+    document.removeEventListener('click', _fecharNotifFora);
+    return;
+  }
+  if (d.contains(e.target)) return;
+  d.remove();
+  document.removeEventListener('click', _fecharNotifFora);
 }
 
 async function _carregarListaNotificacoes() {

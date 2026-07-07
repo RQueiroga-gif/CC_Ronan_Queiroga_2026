@@ -8,6 +8,7 @@ const { schemas, FIELDS } = require('../validations/schemas');
 const { asyncHandler, buildUpdate, paginatedQuery, csvLinha } = require('../utils/http');
 const { gerarParcelas, proximoNumero } = require('../services/parcelas');
 const { getCaixaAberto, registrarMovimento } = require('../services/caixa');
+const { notificarEstoqueCritico } = require('../services/notificacoes');
 const { enviarExcel } = require('../utils/excel');
 
 const router = express.Router();
@@ -98,13 +99,18 @@ router.post('/api/vendas', requirePerfil(['ATENDENTE','SUPERVISOR','VENDAS','FIN
     }
     for (const [id_produto, qtdTotal] of qtdPorProduto) {
       const [prodRows] = await conn.query(
-        'SELECT saldo_atual, produto FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]
+        'SELECT saldo_atual, produto, estoque_minimo FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]
       );
       if (!prodRows.length) { await conn.rollback(); return res.status(404).json({ error: `Produto ${id_produto} não encontrado` }); }
       if (parseFloat(prodRows[0].saldo_atual) < qtdTotal) {
         await conn.rollback();
         return res.status(400).json({ error: `Estoque insuficiente para "${prodRows[0].produto}". Disponível: ${prodRows[0].saldo_atual}` });
       }
+      await notificarEstoqueCritico(conn, {
+        produto: prodRows[0].produto,
+        saldo_atual: parseFloat(prodRows[0].saldo_atual) - qtdTotal,
+        estoque_minimo: prodRows[0].estoque_minimo,
+      });
     }
 
     const { id_cliente, id_funcionario, id_condicao_pagamento, id_forma_pagamento, status,

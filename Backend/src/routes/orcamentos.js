@@ -8,6 +8,7 @@ const { strictLimiter } = require('../middleware/rateLimiters');
 const { schemas } = require('../validations/schemas');
 const { asyncHandler } = require('../utils/http');
 const { proximoNumero } = require('../services/parcelas');
+const { notificarEstoqueCritico } = require('../services/notificacoes');
 
 const router = express.Router();
 
@@ -110,12 +111,15 @@ router.post('/api/orcamentos/:id/converter', requirePerfil(['ADMIN','SUPERVISOR'
       qtdPorProduto.set(it.id_produto, (qtdPorProduto.get(it.id_produto) || 0) + parseFloat(it.quantidade));
     }
     for (const [id_produto, qtdTotal] of qtdPorProduto) {
-      const [[p]] = await conn.query('SELECT saldo_atual, produto FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]);
+      const [[p]] = await conn.query('SELECT saldo_atual, produto, estoque_minimo FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]);
       if (!p) { await conn.rollback(); return res.status(404).json({ error: `Produto ${id_produto} não encontrado` }); }
       if (parseFloat(p.saldo_atual) < qtdTotal) {
         await conn.rollback();
         return res.status(400).json({ error: `Estoque insuficiente para "${p.produto}". Disponível: ${p.saldo_atual}` });
       }
+      await notificarEstoqueCritico(conn, {
+        produto: p.produto, saldo_atual: parseFloat(p.saldo_atual) - qtdTotal, estoque_minimo: p.estoque_minimo,
+      });
     }
     const [rv] = await conn.query(
       `INSERT INTO vendas (id_cliente,id_funcionario,id_condicao_pagamento,id_usuario,status,valor_bruto,valor_desconto,valor_frete,valor_total,observacoes)

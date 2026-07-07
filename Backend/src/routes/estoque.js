@@ -6,6 +6,7 @@ const { requirePerfil } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { schemas } = require('../validations/schemas');
 const { asyncHandler } = require('../utils/http');
+const { notificarEstoqueCritico } = require('../services/notificacoes');
 
 const router = express.Router();
 
@@ -51,7 +52,7 @@ router.post('/api/estoque/ajuste', requirePerfil(['ESTOQUE','SUPERVISOR'], 'oper
   const conn = await db.pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [prodRows] = await conn.query('SELECT saldo_atual FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]);
+    const [prodRows] = await conn.query('SELECT produto, saldo_atual, estoque_minimo FROM produtos WHERE id_produto = ? FOR UPDATE', [id_produto]);
     if (!prodRows.length) { await conn.rollback(); return res.status(404).json({ error: 'Produto não encontrado' }); }
 
     const delta = tipo_movimento === 'SAIDA' ? -Math.abs(quantidade) : Math.abs(quantidade);
@@ -64,6 +65,9 @@ router.post('/api/estoque/ajuste', requirePerfil(['ESTOQUE','SUPERVISOR'], 'oper
        VALUES (?,?,?,?,?,?)`,
       [id_produto, tipo_movimento, 'AJUSTE', Math.abs(quantidade), custo_unitario||null, req.user.id_usuario||null]
     );
+    await notificarEstoqueCritico(conn, {
+      produto: prodRows[0].produto, saldo_atual: novoSaldo, estoque_minimo: prodRows[0].estoque_minimo,
+    });
     await conn.commit();
     res.json({ mensagem: 'Ajuste realizado', saldo_apos: novoSaldo });
   } catch (err) {
