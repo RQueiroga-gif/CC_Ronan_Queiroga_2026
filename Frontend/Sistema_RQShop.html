@@ -236,7 +236,7 @@
     }
   </style>
 </head>
-1<body onload="initApp()">
+<body onload="initApp()">
 
   <!-- ═══ TELA DE LOGIN ═══════════════════════════════════════════════════════ -->
   <div id="loginScreen" class="login-screen">
@@ -384,7 +384,7 @@
           </div>
 
           <!-- Notificações -->
-          <button class="topbar-icon-btn" type="button" title="Notificações" onclick="toggleNotificacoes()">
+          <button class="topbar-icon-btn" type="button" title="Notificações" onclick="toggleNotificacoes(event)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -506,95 +506,96 @@
       <nav class="topnav" id="topnav">
 
         <!-- Dashboard direto -->
-        <a href="#" class="topnav-item" id="menu-link-dashboard"
-           onclick="_navegarParaSecao('dashboard');return false;">📊 Geral </a>
+        <a href="#" class="topnav-item" id="menu-link-caixa"
+           onclick="_navegarParaSecao('caixa');return false;"> Caixa</a> </a>
 
-        <span class="topnav-sep"></span>
-
-        <!-- Cadastros -->
-        <div class="topnav-group" id="topnav-grupo-cadastros">
-          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('cadastros')">
-            📋 Cadastros <span class="topnav-arrow">▾</span>
-          </button>
-          <div class="topnav-drop" id="topnav-drop-cadastros">
-            <a href="#" id="menu-link-paises"
-               onclick="_navegarParaSecao('paises');return false;">🌎 Países</a>
-            <a href="#" id="menu-link-estados"
-               onclick="_navegarParaSecao('estados');return false;">🗺️ Estados</a>
-            <a href="#" id="menu-link-cidades"
-               onclick="_navegarParaSecao('cidades');return false;">🏙️ Cidades</a>
-            <a href="#" id="menu-link-clientes"
-               onclick="_navegarParaSecao('clientes');return false;">👥 Clientes</a>
-            <a href="#" id="menu-link-fornecedores"
-               onclick="_navegarParaSecao('fornecedores');return false;">🏭 Fornecedores</a>
-            <a href="#" id="menu-link-produtos"
-               onclick="_navegarParaSecao('produtos');return false;">🏷️ Produtos</a>
-            <a href="#" id="menu-link-marcas"
-               onclick="_navegarParaSecao('marcas');return false;">🏢 Marcas</a>
-            <a href="#" id="menu-link-grupos"
-               onclick="_navegarParaSecao('grupos');return false;">🗂️ Grupos / Categorias</a>
-          </div>
-        </div>
+        <span class="topnav-sep"></span>        
 
         <!-- Caixa -->
-        <a href="#" class="topnav-item" id="menu-link-caixa"
+        <!-- <a href="#" class="topnav-item" id="menu-link-caixa"
            onclick="_navegarParaSecao('caixa');return false;">💵 Caixa</a>
 
         <!-- Operações -->
         <div class="topnav-group" id="topnav-grupo-operacoes">
           <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('operacoes')">
-            🧾 Operações <span class="topnav-arrow">▾</span>
+             Operações <span class="topnav-arrow">▾</span>
           </button>
           <div class="topnav-drop" id="topnav-drop-operacoes">
             <a href="#" id="menu-link-orcamentos"
-               onclick="_navegarParaSecao('orcamentos');return false;">📝 Orçamentos</a>
+               onclick="_navegarParaSecao('orcamentos');return false;"> Orçamentos</a>
             <a href="#" id="menu-link-vendas"
-               onclick="_navegarParaSecao('vendas');return false;">🧾 Vendas / NF-e</a>
+               onclick="_navegarParaSecao('vendas');return false;"> Vendas / NF-e</a>
             <a href="#" id="menu-link-pedidosCompra"
-               onclick="_navegarParaSecao('pedidosCompra');return false;">🛒 Pedidos de Compra</a>
+               onclick="_navegarParaSecao('pedidosCompra');return false;"> Pedidos de Compra</a>
             <a href="#" id="menu-link-estoque"
-               onclick="_navegarParaSecao('estoque');return false;">📦 Estoque</a>
+               onclick="_navegarParaSecao('estoque');return false;"> Estoque</a>
             <a href="#" id="menu-link-pedidos"
-               onclick="_navegarParaSecao('pedidos');return false;">📋 Pedidos</a>
+               onclick="_navegarParaSecao('pedidos');return false;"> Pedidos</a>
           </div>
         </div>
 
         <!-- Financeiro -->
         <div class="topnav-group" id="topnav-grupo-financeiro">
           <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('financeiro')">
-            💰 Financeiro <span class="topnav-arrow">▾</span>
+             Financeiro <span class="topnav-arrow">▾</span>
           </button>
           <div class="topnav-drop" id="topnav-drop-financeiro">
             <div id="menu-contas-pagar">
               <a href="#" id="menu-link-contasPagar"
-                 onclick="_navegarParaSecao('contasPagar');return false;">💳 Contas a Pagar</a>
+                 onclick="_navegarParaSecao('contasPagar');return false;"> Contas a Pagar</a>
             </div>
             <div id="menu-contas-receber">
               <a href="#" id="menu-link-contasReceber"
-                 onclick="_navegarParaSecao('contasReceber');return false;">💰 Contas a Receber</a>
+                 onclick="_navegarParaSecao('contasReceber');return false;"> Contas a Receber</a>
             </div>
             <a href="#" id="menu-link-condicoesPagamento"
-               onclick="_navegarParaSecao('condicoesPagamento');return false;">💳 Condições de Pagamento</a>
+               onclick="_navegarParaSecao('condicoesPagamento');return false;"> Condições de Pagamento</a>
           </div>
         </div>
 
         <span class="topnav-sep"></span>
 
+        <!-- Cadastros -->
+        <div class="topnav-group" id="topnav-grupo-cadastros">
+          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('cadastros')">
+             Cadastros <span class="topnav-arrow">▾</span>
+          </button>
+          <div class="topnav-drop" id="topnav-drop-cadastros">
+            <a href="#" id="menu-link-paises"
+               onclick="_navegarParaSecao('paises');return false;"> Países</a>
+            <a href="#" id="menu-link-estados"
+               onclick="_navegarParaSecao('estados');return false;"> Estados</a>
+            <a href="#" id="menu-link-cidades"
+               onclick="_navegarParaSecao('cidades');return false;"> Cidades</a>
+            <a href="#" id="menu-link-clientes"
+               onclick="_navegarParaSecao('clientes');return false;"> Clientes</a>
+            <a href="#" id="menu-link-fornecedores"
+               onclick="_navegarParaSecao('fornecedores');return false;"> Fornecedores</a>
+            <a href="#" id="menu-link-produtos"
+               onclick="_navegarParaSecao('produtos');return false;"> Produtos</a>
+            <a href="#" id="menu-link-marcas"
+               onclick="_navegarParaSecao('marcas');return false;"> Marcas</a>
+            <a href="#" id="menu-link-grupos"
+               onclick="_navegarParaSecao('grupos');return false;"> Grupos / Categorias</a>
+          </div>
+        </div>
+        
+        <span class="topnav-sep"></span>
         <!-- Sistema -->
         <div class="topnav-group" id="topnav-grupo-sistema">
           <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('sistema')">
-            ⚙️ Sistema <span class="topnav-arrow">▾</span>
+             Sistema <span class="topnav-arrow">▾</span>
           </button>
           <div class="topnav-drop" id="topnav-drop-sistema">
             <div id="menu-colaboradores">
               <a href="#" id="menu-link-colaboradores"
-                 onclick="_navegarParaSecao('colaboradores');return false;">👷 Colaboradores</a>
+                 onclick="_navegarParaSecao('colaboradores');return false;"> Colaboradores</a>
             </div>
             <a href="#" id="menu-link-relatorios"
-               onclick="_navegarParaSecao('relatorios');return false;">📈 Relatórios</a>
+               onclick="_navegarParaSecao('relatorios');return false;"> Relatórios</a>
             <div id="menu-item-usuarios">
               <a href="#" id="menu-link-usuarios"
-                 onclick="_navegarParaSecao('usuarios');return false;">🔐 Usuários</a>
+                 onclick="_navegarParaSecao('usuarios');return false;"> Usuários</a>
             </div>
           </div>
         </div>
@@ -708,7 +709,7 @@
       <!-- ── PAINEL DE SEÇÕES ──────────────────────────────────────────────── -->
       <div id="painelSecao">
         <div class="painel-header">
-          <button class="painel-back" onclick="fecharPainel()">← Voltar</button>
+          <button class="painel-back" onclick="fecharPainel()">Voltar</button>
           <span class="painel-titulo" id="painelTitulo"></span>
         </div>
         <div class="painel-body" id="painelBody">
@@ -1433,19 +1434,24 @@
       <section id="caixa" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
         <div class="card">
           <div class="section-title">
-            <div><h3>Caixa</h3><span>Abertura, movimentos e fechamento</span></div>
+            <div><h3> Caixa</h3><span>Abertura, movimentos e fechamento</span></div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-primary" id="btnAbrirCaixa" onclick="abrirCaixaModal()">+ Abrir Caixa</button>
-              <button class="btn btn-secondary" id="btnNovoMovimentoCaixa" style="display:none" onclick="abrirModalMovimentoCaixa()">Sangria / Suprimento</button>
-              <button class="btn" id="btnFecharCaixa" style="display:none;background:var(--danger);color:#fff" onclick="abrirModalFecharCaixa()">Fechar Caixa</button>
+              <button class="btn btn-primary" id="btnAbrirCaixa" onclick="abrirCaixaModal()"> Abrir Caixa</button>
+              <button class="btn btn-secondary" id="btnNovoMovimentoCaixa" style="display:none" onclick="abrirModalMovimentoCaixa()">↕️ Sangria / Suprimento</button>
+              <button class="btn" id="btnFecharCaixa" style="display:none;background:var(--danger);color:#fff" onclick="abrirModalFecharCaixa()">🔒 Fechar Caixa</button>
             </div>
           </div>
-          <div id="caixaResumo" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:16px"></div>
-          <div class="card" style="padding:0">
-            <div class="section-title" style="padding:12px 16px;border-bottom:1px solid var(--border)">
-              <div><h4>Movimentos recentes</h4><span>Últimas entradas e saídas</span></div>
+
+          <div id="caixaResumo"></div>
+
+          <div class="caixa-fita">
+            <div class="caixa-fita-header">
+              <div><h4 style="margin:0">🧾 Extrato do caixa</h4><span style="font-size:.78rem;color:var(--muted)">Últimas entradas e saídas</span></div>
             </div>
-            <div id="caixaMovimentos" class="table-wrap"></div>
+            <div class="caixa-fita-linha cabecalho">
+              <span>Tipo</span><span>Descrição</span><span>Forma Pgto.</span><span>Venda</span><span style="text-align:right">Valor</span>
+            </div>
+            <div id="caixaMovimentos"></div>
           </div>
         </div>
       </section>
@@ -1527,13 +1533,13 @@
         <div class="cf-note">
           <div class="cf-note-title">Permissões por perfil</div>
           <div class="cf-note-grid">
-            <span>🔑 <strong>ADMIN</strong> — Acesso total ao sistema</span>
-            <span>🔷 <strong>SUPERVISOR</strong> — Tudo, exceto gerenciar usuários</span>
-            <span>💰 <strong>FINANCEIRO</strong> — Dashboard, NF-e, Contas, Fornecedores</span>
-            <span>📦 <strong>ESTOQUE</strong> — Dashboard, Produtos e Fornecedores</span>
-            <span>🛒 <strong>COMPRAS</strong> — Fornecedores, Produtos, Pedidos de Compra, Estoque</span>
-            <span>💼 <strong>VENDAS</strong> — Clientes, Produtos, Orçamentos, Vendas</span>
-            <span>👤 <strong>ATENDENTE</strong> — Dashboard e Clientes</span>
+            <span><strong>ADMIN</strong> — Acesso total ao sistema</span>
+            <span><strong>SUPERVISOR</strong> — Tudo, exceto gerenciar usuários</span>
+            <span><strong>FINANCEIRO</strong> — Dashboard, NF-e, Contas, Fornecedores</span>
+            <span><strong>ESTOQUE</strong> — Dashboard, Produtos e Fornecedores</span>
+            <span><strong>COMPRAS</strong> — Fornecedores, Produtos, Pedidos de Compra, Estoque</span>
+            <span><strong>VENDAS</strong> — Clientes, Produtos, Orçamentos, Vendas</span>
+            <span><strong>ATENDENTE</strong> — Dashboard e Clientes</span>
           </div>
         </div>
 

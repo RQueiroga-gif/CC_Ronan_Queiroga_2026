@@ -113,10 +113,10 @@ const _PAGE_TITLES = {
 
   /* ── Barra de navegação entre dashboards ── */
   const _DASH_LABELS = {
-    geral:       '📊 Dashboard Geral',
-    financeiro:  '💰 Financeiro',
-    estoque:     '📦 Estoque',
-    atendimento: '🎧 Atendimento',
+    geral:       'Geral',
+    financeiro:  'Financeiro',
+    estoque:     'Estoque',
+    atendimento: 'Atendimento',
   };
 
   const _homeLink = `<a href="${_homeUrl}" style="
@@ -125,7 +125,7 @@ const _PAGE_TITLES = {
     text-decoration:none;transition:background .15s,color .15s;color:var(--muted);
   " onmouseover="this.style.background='rgba(255,255,255,.07)';this.style.color='var(--text)'"
      onmouseout="this.style.background='';this.style.color='var(--muted)'"
-  >← Painel Principal</a>`;
+  >Painel Principal</a>`;
 
   const dashLinks = _homeLink + Object.entries(KANEKO_DASHBOARD_URLS)
     .filter(([s]) => kanekoTemDashboard(perfil, s))
