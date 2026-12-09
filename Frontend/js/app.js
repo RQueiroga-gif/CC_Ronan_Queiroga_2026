@@ -1288,7 +1288,7 @@ let _resumoDashboard = null;
 
 async function carregarDados() {
   setTableLoading('inventoryBody', 5);
-  setTableLoading('produtosBody', 7);
+  setTableLoading('produtosBody', 6);
   setTableLoading('fornecedoresBody', 8);
   setTableLoading('clientesBody', 4);
   setTableLoading('historyBody', 6);
@@ -2261,28 +2261,28 @@ function renderizarEstoque() {
 function renderizarProdutosTabela() {
   const tbody = document.getElementById('produtosBody');
   if (!tbody) return;
-  if (!appState.produtos.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhum produto cadastrado</td></tr>'; return; }
+  if (!appState.produtos.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum produto cadastrado</td></tr>'; return; }
   const podeEditar = ['ADMIN','SUPERVISOR','ESTOQUE','COMPRAS'].includes(currentUser?.perfil);
   // Kardex: a API só libera para quem trabalha com estoque.
   const podeKardex = kanekoTemTopbar(currentUser?.perfil, 'operacoes', 'estoque');
+  // Sem coluna de botões: clicar na linha abre a edição (Kardex, Dar Baixa e Apagar ficam
+  // dentro dela). Quem não edita mas consulta estoque abre direto o Kardex.
+  const abrir = podeEditar ? 'editarProduto' : podeKardex ? 'mostrarMovimentosEstoque' : null;
+  const dica  = podeEditar ? 'Clique para editar' : 'Clique para ver o Kardex';
   tbody.innerHTML = appState.produtos.map((p) => {
     const s = parseFloat(p.saldo_atual||0), m = parseFloat(p.estoque_minimo||0);
     const cls = s > m*2 ? 'success' : s > m ? 'warning' : 'danger';
-    return `<tr>
+    const clique = abrir
+      ? ` class="linha-clicavel" tabindex="0" title="${dica}" onclick="${abrir}(${p.id_produto})"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();${abrir}(${p.id_produto})}"`
+      : '';
+    return `<tr${clique}>
       <td>${escapeHtml(p.produto)}</td>
       <td>${escapeHtml(p.unidade||'—')}</td>
       <td>${formatCurrency(p.preco_venda)}</td>
       <td><span class="status ${cls}" style="font-size:.75rem;padding:.2rem .5rem">${escapeHtml(String(s))}</span></td>
       <td>${escapeHtml(String(p.estoque_minimo||0))}</td>
       <td>${escapeHtml(p.status||'ATIVO')}</td>
-      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
-        ${podeKardex ? `<button class="btn-icon" onclick="mostrarMovimentosEstoque(${p.id_produto})" title="Histórico de entradas e saídas (Kardex)">📋 Kardex</button>` : ''}
-        ${podeEditar ? `<button class="btn-icon" onclick="editarProduto(${p.id_produto})">✏️ Editar</button>
-        ${p.status === 'INATIVO'
-          ? `<button class="btn-icon" onclick="reativarProduto(${p.id_produto})">↩️ Reativar</button>`
-          : `<button class="btn-icon" onclick="darBaixaProduto(${p.id_produto})" title="Inativa o produto sem apagar o histórico">📤 Dar Baixa</button>`}
-        <button class="btn-icon btn-danger-icon" onclick="excluirProduto(${p.id_produto})">🗑 Apagar</button>` : ''}
-      </td>
     </tr>`;
   }).join('');
   const pg = paginacao.produtos;
@@ -4358,7 +4358,18 @@ function campoLocalidadeEdit(prefix, cidadeAtual) {
 function editarProduto(id_produto) {
   const p = appState.produtos.find((x) => x.id_produto === id_produto);
   if (!p) return;
-  const campos = `
+  const podeKardex = kanekoTemTopbar(currentUser?.perfil, 'operacoes', 'estoque');
+  const id = p.id_produto;
+  // As ações que antes ficavam na linha da tabela agora moram aqui.
+  const acoes = `
+    <div class="produto-acoes">
+      ${podeKardex ? `<button type="button" class="btn-icon" onclick="_acaoDoProduto(mostrarMovimentosEstoque, ${id})" title="Histórico de entradas e saídas">📋 Kardex</button>` : ''}
+      ${p.status === 'INATIVO'
+        ? `<button type="button" class="btn-icon" onclick="_acaoDoProduto(reativarProduto, ${id})">↩️ Reativar</button>`
+        : `<button type="button" class="btn-icon" onclick="_acaoDoProduto(darBaixaProduto, ${id})" title="Inativa o produto sem apagar o histórico">📤 Dar Baixa</button>`}
+      <button type="button" class="btn-icon btn-danger-icon" onclick="_acaoDoProduto(excluirProduto, ${id})">🗑 Apagar</button>
+    </div>`;
+  const campos = `${acoes}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div style="grid-column:1/-1">${campoEdit('Descrição', 'ep_descProd', p.produto, 'text', 'required')}</div>
       ${selectEdit('Unidade', 'ep_undProd', _opcoesUnidades(p.unidade), p.unidade, true)}
@@ -4387,6 +4398,13 @@ function editarProduto(id_produto) {
     renderizarSelectProdutos();
     renderizarDashboard();
   });
+}
+
+// Fecha a edição antes de abrir outra janela (Kardex, confirmação de baixa/exclusão), para
+// ela não ficar por trás do modal de edição.
+async function _acaoDoProduto(acao, id_produto) {
+  if (!(await fecharModalEdicao())) return; // alterações não salvas: o usuário escolheu continuar editando
+  acao(id_produto);
 }
 
 // Edição usa o mesmo formulário do cadastro (mesma ordem e validações). Busca o registro

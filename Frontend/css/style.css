@@ -882,6 +882,18 @@ a { text-decoration: none; color: inherit; }
   border-color: var(--danger);
 }
 
+/* Linha de tabela que abre o registro ao clicar (ex.: Produtos) */
+tr.linha-clicavel { cursor: pointer; transition: background var(--t-fast); }
+tr.linha-clicavel:hover td { background: var(--surface-strong); }
+tr.linha-clicavel:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* Ações do registro no topo do modal de edição */
+.produto-acoes {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  padding-bottom: 12px; margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
 /* Botão ícone (inline table action) */
 .btn-icon {
   border: 1px solid var(--border);
