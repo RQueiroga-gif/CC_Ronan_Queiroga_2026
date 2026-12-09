@@ -142,8 +142,8 @@
 
     function statusBadge(s) {
       if (!s) return '<span class="kf-badge kf-badge-gray">—</span>';
-      const m = { 'PAGO':'kf-badge-green','RECEBIDO':'kf-badge-green',
-        'PENDENTE':'kf-badge-yellow','VENCIDO':'kf-badge-red','CANCELADO':'kf-badge-gray' };
+      const m = { 'PAGA':'kf-badge-green','RECEBIDA':'kf-badge-green',
+        'ABERTA':'kf-badge-yellow','VENCIDA':'kf-badge-red','CANCELADA':'kf-badge-gray' };
       return `<span class="kf-badge ${m[s.toUpperCase()] ?? 'kf-badge-gray'}">${s}</span>`;
     }
 
@@ -159,6 +159,13 @@
       document.getElementById('kReceberQtd').textContent  = `${r.contas_receber_pendentes?.qtd ?? '?'} pendência(s)`;
       document.getElementById('kPagarQtd').textContent    = `${r.contas_pagar_pendentes?.qtd  ?? '?'} pendência(s)`;
       document.getElementById('kSaldoCard').classList.add(saldo >= 0 ? 'kf-green' : 'kf-red');
+    }
+
+    function avisoTabela(id, erro) {
+      const msg = /permiss|acesso|403/i.test(erro?.message ?? '')
+        ? 'Seu perfil não tem acesso a esta lista.'
+        : 'Não foi possível carregar esta lista.';
+      document.getElementById(id).innerHTML = `<tr><td colspan="5" class="kf-empty">${msg}</td></tr>`;
     }
 
     function preencherPagar(rows) {
@@ -185,15 +192,19 @@
 
     async function init() {
       try {
-        const [resumo, cp, cr] = await Promise.all([
+        // Cada bloco carrega por conta própria: um perfil sem acesso às contas (ex.: VENDAS)
+        // ainda vê o resumo, e só a tabela negada mostra o aviso.
+        const [resumoR, cpR, crR] = await Promise.allSettled([
           kanekoFetch('/api/dashboard/resumo'),
-          kanekoFetch('/api/contas-pagar?limit=10&pagina=1'),
-          kanekoFetch('/api/contas-receber?limit=10&pagina=1'),
+          kanekoFetch('/api/contas-pagar'),
+          kanekoFetch('/api/contas-receber'),
         ]);
-        if (!resumo) return;
-        preencherResumo(resumo);
-        preencherPagar(cp?.data ?? cp ?? []);
-        preencherReceber(cr?.data ?? cr ?? []);
+        if (resumoR.status === 'rejected') throw resumoR.reason;
+        if (!resumoR.value) return; // 401: kanekoFetch já levou ao login
+        preencherResumo(resumoR.value);
+        const linhas = (r) => (r?.data ?? r ?? []).slice(0, 10);
+        if (cpR.status === 'fulfilled') preencherPagar(linhas(cpR.value)); else avisoTabela('kTbPagar', cpR.reason);
+        if (crR.status === 'fulfilled') preencherReceber(linhas(crR.value)); else avisoTabela('kTbReceber', crR.reason);
       } catch {
         document.getElementById('demoBanner').style.display = 'flex';
       }

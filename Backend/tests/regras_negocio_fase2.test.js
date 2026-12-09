@@ -255,6 +255,22 @@ describe('9 — devolução de venda', () => {
     expect(dre.devolucoes).toBeGreaterThanOrEqual(150);
   });
 
+  test('o faturamento do painel é líquido de devoluções', async () => {
+    const resumo = async () => (await como('VENDAS', request(app).get('/api/dashboard/resumo'))).body;
+    const antes = await resumo();
+    expect(antes.faturamento_total).toBeCloseTo(antes.faturamento_bruto - antes.devolucoes_total, 2);
+
+    const p = await novoProduto('Produto Painel RN2 Jest', 10);
+    const v = await vender('VENDAS', { id_forma_pagamento: idForma }, [{ id_produto: p, quantidade: 2 }]);
+    await como('SUPERVISOR', request(app).post(`/api/vendas/${v.body.id_venda}/devolucao`))
+      .send({ itens: [{ num_item: 1, quantidade: 1 }], motivo: 'Teste do painel' });
+
+    const depois = await resumo();
+    expect(depois.faturamento_bruto - antes.faturamento_bruto).toBeCloseTo(100, 2);
+    expect(depois.devolucoes_total - antes.devolucoes_total).toBeCloseTo(50, 2);
+    expect(depois.faturamento_total - antes.faturamento_total).toBeCloseTo(50, 2);
+  });
+
   test('venda ENTREGUE não é cancelada — só devolvida', async () => {
     const p = await novoProduto('Produto Entregue RN2 Jest', 10);
     const v = await vender('VENDAS', { id_forma_pagamento: idForma }, [{ id_produto: p, quantidade: 1 }]);
