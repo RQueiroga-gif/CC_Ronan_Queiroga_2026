@@ -58,7 +58,11 @@ test('fluxo completo: ativar 2FA, login passa a exigir código, código errado r
   const usoIndevido = await request(app).get('/api/me').set('Authorization', `Bearer ${loginDepois.body.tempToken}`);
   expect(usoIndevido.status).toBe(401);
 
-  const desativar = await request(app).post('/auth/2fa/desativar').set('Authorization', `Bearer ${passo2Certo.body.token}`);
+  // Com 2FA ativo: reconfigurar é bloqueado e desativar exige a senha.
+  expect((await request(app).post('/auth/2fa/setup').set('Authorization', `Bearer ${passo2Certo.body.token}`)).status).toBe(409);
+  expect((await request(app).post('/auth/2fa/desativar').set('Authorization', `Bearer ${passo2Certo.body.token}`)).status).toBe(400);
+  expect((await request(app).post('/auth/2fa/desativar').set('Authorization', `Bearer ${passo2Certo.body.token}`).send({ senha: 'errada123' })).status).toBe(401);
+  const desativar = await request(app).post('/auth/2fa/desativar').set('Authorization', `Bearer ${passo2Certo.body.token}`).send({ senha: 'Teste1234' });
   expect(desativar.status).toBe(200);
 
   const loginFinal = await request(app).post('/auth/login').send({ login: 'teste_2fa_jest', senha: 'Teste1234' });

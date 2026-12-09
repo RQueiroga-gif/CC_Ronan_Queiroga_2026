@@ -3,36 +3,35 @@
 const express = require('express');
 const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
-const { strictLimiter } = require('../middleware/rateLimiters');
 const { asyncHandler } = require('../utils/http');
+const { atualizarTitulo, CONTAS_PAGAR } = require('../services/titulos');
 
 const router = express.Router();
 
 router.get('/api/contas-pagar', requirePerfil(['FINANCEIRO','SUPERVISOR']), asyncHandler(async (req, res) => {
   const [rows] = await db.pool.query(`
-    SELECT cp.*, n.numero AS numero_nfe, n.serie,
+    SELECT cp.*, (cp.valor - cp.valor_baixado) AS saldo, c.numNfe AS numero_nfe, c.serie, c.modelo,
            f.fornecedor, fp.forma_pagamento
     FROM contas_pagar cp
-    LEFT JOIN nfe n ON n.id_nfe = cp.id_nfe
-    LEFT JOIN fornecedores f ON f.id_fornecedor = n.id_fornecedor
+    JOIN Compras c ON c.idCompra = cp.id_compra
+    LEFT JOIN fornecedores f ON f.id_fornecedor = c.codForn
     LEFT JOIN formas_pagamento fp ON fp.id_forma_pagamento = cp.id_forma_pagamento
     ORDER BY cp.vencimento ASC
   `);
   res.json(rows);
 }));
 
-router.put('/api/contas-pagar/:idNfe/:numParcela', requirePerfil(['FINANCEIRO','SUPERVISOR'], 'financeiro:contasPagar'), asyncHandler(async (req, res) => {
-  const { status, data_pagamento } = req.body;
-  const [r] = await db.pool.query(
-    'UPDATE contas_pagar SET status=?, data_pagamento=? WHERE id_nfe=? AND numero_parcela=?',
-    [status||'PAGA', data_pagamento||null, req.params.idNfe, req.params.numParcela]
-  );
-  if (!r.affectedRows) return res.status(404).json({ error: 'Conta a pagar não encontrada' });
-  res.json({ mensagem: 'Conta a pagar atualizada' });
+// Parcelas são identificadas pela compra que as gerou (contas_pagar.id_compra + número da parcela).
+// Baixa / estorno (gestor + motivo) / cancelamento (gestor + motivo) — ver services/titulos.js.
+router.put('/api/contas-pagar/:idCompra/:numParcela', requirePerfil(['FINANCEIRO','SUPERVISOR'], 'financeiro:contasPagar'), asyncHandler(async (req, res) => {
+  const r = await atualizarTitulo(CONTAS_PAGAR, { idRef: req.params.idCompra, numParcela: req.params.numParcela, body: req.body, req });
+  res.json({ ...r, mensagem: 'Parcela atualizada' });
 }));
-router.delete('/api/contas-pagar/:idNfe/:numParcela', strictLimiter, requirePerfil(['SUPERVISOR']), asyncHandler(async (req, res) => {
-  await db.pool.query('DELETE FROM contas_pagar WHERE id_nfe=? AND numero_parcela=?', [req.params.idNfe, req.params.numParcela]);
-  res.json({ mensagem: 'Conta a pagar removida' });
+
+// Título não é excluído: a exclusão apagava a dívida sem deixar rastro. Para anular uma
+// parcela use PUT com status CANCELADA e motivo (fica na auditoria).
+router.delete('/api/contas-pagar/:idCompra/:numParcela', (req, res) => res.status(405).json({
+  error: 'Parcelas não são excluídas — cancele a parcela (status CANCELADA) informando o motivo',
 }));
 
 module.exports = router;

@@ -49,20 +49,22 @@ npm install
 
 ### Banco de Dados
 
-O sistema **cria todas as tabelas automaticamente** na primeira execução — não é necessário rodar nenhum script SQL para o esquema.
+A estrutura do banco tem uma fonte única: `Backend/BD_completo_Kaneko.sql`.
 
-Para iniciar o sistema **com dados de exemplo** (produtos, clientes, vendas etc.), importe o dump antes de rodar o servidor:
+**Instalação nova** — importe o schema (cria o banco, tabelas, triggers, views e os dados básicos: estados, cidades, cargos):
 
 ```bash
-# Importar banco completo com dados de exemplo
 mysql -u root -p < Backend/BD_completo_Kaneko.sql
 
-# (Opcional) Importar dados auxiliares de países, estados e cidades
+# (Opcional) Mais dados auxiliares de países, estados e cidades
 mysql -u root -p bd_kaneko_completo < Backend/seed_brasil.sql
 ```
 
-> O dump já cria o banco `bd_kaneko_completo` e todas as tabelas com dados.
-> Após importar, configure o `.env` com o mesmo nome de banco (`DB_NAME=bd_kaneko_completo`) e inicie o servidor normalmente.
+> O script **não apaga nada**: se o banco já tiver as tabelas, ele falha no primeiro `CREATE TABLE` sem tocar nos dados.
+
+**Banco já existente** — não rode o script de novo. Ao iniciar, o servidor compara o banco com o schema e aplica sozinho o que faltar (tabelas, colunas, FKs, índices, triggers), sem apagar dados (`Backend/src/config/migracoes.js`). Cada alteração aparece no log como `[migracoes] ...`; algo que não puder ser aplicado com segurança (ex.: FK com registros órfãos) aparece como `[migracoes] PENDENTE: ...` para ser corrigido manualmente.
+
+Configure o `.env` com o nome do banco (`DB_NAME=bd_kaneko_completo`) e inicie o servidor normalmente.
 
 Se preferir começar com o banco **vazio**, pule esta etapa — o servidor cria o esquema sozinho e você cadastra os dados pelo sistema usando as [credenciais padrão](#credenciais-padrão).
 

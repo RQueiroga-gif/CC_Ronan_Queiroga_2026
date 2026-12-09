@@ -79,7 +79,7 @@
   <div class="app">
     <main class="main">
 
-      <div id="demoBanner" class="kf-demo-banner">⚠ Dados de demonstração — API não disponível</div>
+      <div id="demoBanner" class="kf-demo-banner">⚠ Não foi possível carregar os dados (servidor indisponível ou sem permissão). Nenhum valor é exibido para não induzir a erro.</div>
 
       <!-- KPI Cards -->
       <div class="kf-grid">
@@ -128,32 +128,25 @@
 
   <script>
     const R  = v => Number(v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
-    const DT = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
+    // Escapa texto vindo do banco antes de pôr no HTML (nome de cliente/produto/fornecedor):
+    // sem isto, um cadastro com HTML no nome executava script no navegador de quem abrisse o
+    // dashboard (XSS armazenado — a CSP permite inline).
+    const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    // Datas "AAAA-MM-DD" como dia local (new Date("AAAA-MM-DD") é UTC e mostrava o dia anterior).
+    const DT = v => {
+      if (!v) return '—';
+      const s = String(v);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0,4), +s.slice(5,7) - 1, +s.slice(8,10)) : new Date(s);
+      return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+    };
 
     function statusBadge(s) {
       if (!s) return '<span class="kf-badge kf-badge-gray">—</span>';
-      const m = { 'PAGO':'kf-badge-green','RECEBIDO':'kf-badge-green',
-        'PENDENTE':'kf-badge-yellow','VENCIDO':'kf-badge-red','CANCELADO':'kf-badge-gray' };
+      const m = { 'PAGA':'kf-badge-green','RECEBIDA':'kf-badge-green',
+        'ABERTA':'kf-badge-yellow','VENCIDA':'kf-badge-red','CANCELADA':'kf-badge-gray' };
       return `<span class="kf-badge ${m[s.toUpperCase()] ?? 'kf-badge-gray'}">${s}</span>`;
     }
 
-    const MOCK = {
-      resumo: { faturamento_total:284730.50, contas_receber_pendentes:{qtd:12,total:47820}, contas_pagar_pendentes:{qtd:8,total:31540} },
-      contas_pagar: [
-        {fornecedor:'Distribuidora Norte', numero_parcela:1,vencimento:'2026-06-20',valor:4200,status:'PENDENTE'},
-        {fornecedor:'Suprimentos Kaneko',  numero_parcela:2,vencimento:'2026-06-25',valor:1850,status:'PENDENTE'},
-        {fornecedor:'Tech Import Ltda',    numero_parcela:1,vencimento:'2026-06-10',valor:9200,status:'VENCIDO'},
-        {fornecedor:'Logística Rápida',    numero_parcela:3,vencimento:'2026-07-05',valor:680, status:'PENDENTE'},
-        {fornecedor:'Papelaria Central',   numero_parcela:1,vencimento:'2026-06-30',valor:310, status:'PENDENTE'},
-      ],
-      contas_receber: [
-        {cliente:'Venda #1084',  numero_parcela:1,vencimento:'2026-06-18',valor:1200,status:'PENDENTE'},
-        {cliente:'Venda #1091',  numero_parcela:1,vencimento:'2026-06-05',valor:450, status:'VENCIDO'},
-        {cliente:'Venda #1095',  numero_parcela:2,vencimento:'2026-06-28',valor:890, status:'PENDENTE'},
-        {cliente:'Venda #1100',  numero_parcela:1,vencimento:'2026-07-10',valor:3100,status:'PENDENTE'},
-        {cliente:'Contrato #22', numero_parcela:4,vencimento:'2026-06-22',valor:750, status:'PENDENTE'},
-      ],
-    };
 
     function preencherResumo(r) {
       const receber = Number(r.contas_receber_pendentes?.total ?? r.contas_receber_pendentes ?? 0);
@@ -168,12 +161,19 @@
       document.getElementById('kSaldoCard').classList.add(saldo >= 0 ? 'kf-green' : 'kf-red');
     }
 
+    function avisoTabela(id, erro) {
+      const msg = /permiss|acesso|403/i.test(erro?.message ?? '')
+        ? 'Seu perfil não tem acesso a esta lista.'
+        : 'Não foi possível carregar esta lista.';
+      document.getElementById(id).innerHTML = `<tr><td colspan="5" class="kf-empty">${msg}</td></tr>`;
+    }
+
     function preencherPagar(rows) {
       const tb = document.getElementById('kTbPagar');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.fornecedor ?? '—'}</td>
-        <td>${r.numero_parcela ?? '—'}</td>
+        <td>${esc(r.fornecedor ?? '—')}</td>
+        <td>${esc(r.numero_parcela ?? '—')}</td>
         <td>${DT(r.vencimento)}</td>
         <td style="font-weight:600">${R(r.valor)}</td>
         <td>${statusBadge(r.status)}</td></tr>`).join('');
@@ -183,8 +183,8 @@
       const tb = document.getElementById('kTbReceber');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="kf-empty">Nenhuma conta encontrada.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.cliente ?? '—'}</td>
-        <td>${r.numero_parcela ?? '—'}</td>
+        <td>${esc(r.cliente ?? '—')}</td>
+        <td>${esc(r.numero_parcela ?? '—')}</td>
         <td>${DT(r.vencimento)}</td>
         <td style="font-weight:600">${R(r.valor)}</td>
         <td>${statusBadge(r.status)}</td></tr>`).join('');
@@ -192,20 +192,21 @@
 
     async function init() {
       try {
-        const [resumo, cp, cr] = await Promise.all([
+        // Cada bloco carrega por conta própria: um perfil sem acesso às contas (ex.: VENDAS)
+        // ainda vê o resumo, e só a tabela negada mostra o aviso.
+        const [resumoR, cpR, crR] = await Promise.allSettled([
           kanekoFetch('/api/dashboard/resumo'),
-          kanekoFetch('/api/contas-pagar?limit=10&pagina=1'),
-          kanekoFetch('/api/contas-receber?limit=10&pagina=1'),
+          kanekoFetch('/api/contas-pagar'),
+          kanekoFetch('/api/contas-receber'),
         ]);
-        if (!resumo) return;
-        preencherResumo(resumo);
-        preencherPagar(cp?.data ?? cp ?? []);
-        preencherReceber(cr?.data ?? cr ?? []);
+        if (resumoR.status === 'rejected') throw resumoR.reason;
+        if (!resumoR.value) return; // 401: kanekoFetch já levou ao login
+        preencherResumo(resumoR.value);
+        const linhas = (r) => (r?.data ?? r ?? []).slice(0, 10);
+        if (cpR.status === 'fulfilled') preencherPagar(linhas(cpR.value)); else avisoTabela('kTbPagar', cpR.reason);
+        if (crR.status === 'fulfilled') preencherReceber(linhas(crR.value)); else avisoTabela('kTbReceber', crR.reason);
       } catch {
         document.getElementById('demoBanner').style.display = 'flex';
-        preencherResumo(MOCK.resumo);
-        preencherPagar(MOCK.contas_pagar);
-        preencherReceber(MOCK.contas_receber);
       }
     }
     init();

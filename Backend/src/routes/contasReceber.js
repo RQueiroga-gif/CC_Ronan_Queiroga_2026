@@ -3,14 +3,14 @@
 const express = require('express');
 const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
-const { strictLimiter } = require('../middleware/rateLimiters');
 const { asyncHandler } = require('../utils/http');
+const { atualizarTitulo, CONTAS_RECEBER } = require('../services/titulos');
 
 const router = express.Router();
 
 router.get('/api/contas-receber', requirePerfil(['FINANCEIRO','SUPERVISOR']), asyncHandler(async (req, res) => {
   const [rows] = await db.pool.query(`
-    SELECT cr.*, c.cliente, fp.forma_pagamento
+    SELECT cr.*, (cr.valor - cr.valor_baixado) AS saldo, c.cliente, fp.forma_pagamento
     FROM contas_receber cr
     JOIN vendas v ON v.id_venda = cr.id_venda
     JOIN clientes c ON c.id_cliente = v.id_cliente
@@ -20,18 +20,16 @@ router.get('/api/contas-receber', requirePerfil(['FINANCEIRO','SUPERVISOR']), as
   res.json(rows);
 }));
 
+// Baixa / estorno (gestor + motivo) / cancelamento (gestor + motivo) — ver services/titulos.js.
 router.put('/api/contas-receber/:idVenda/:numParcela', requirePerfil(['FINANCEIRO','SUPERVISOR'], 'financeiro:contasReceber'), asyncHandler(async (req, res) => {
-  const { status, data_recebimento } = req.body;
-  const [r] = await db.pool.query(
-    'UPDATE contas_receber SET status=?, data_recebimento=? WHERE id_venda=? AND numero_parcela=?',
-    [status||'RECEBIDA', data_recebimento||null, req.params.idVenda, req.params.numParcela]
-  );
-  if (!r.affectedRows) return res.status(404).json({ error: 'Conta a receber não encontrada' });
-  res.json({ mensagem: 'Conta a receber atualizada' });
+  const r = await atualizarTitulo(CONTAS_RECEBER, { idRef: req.params.idVenda, numParcela: req.params.numParcela, body: req.body, req });
+  res.json({ ...r, mensagem: 'Parcela atualizada' });
 }));
-router.delete('/api/contas-receber/:idVenda/:numParcela', strictLimiter, requirePerfil(['SUPERVISOR']), asyncHandler(async (req, res) => {
-  await db.pool.query('DELETE FROM contas_receber WHERE id_venda=? AND numero_parcela=?', [req.params.idVenda, req.params.numParcela]);
-  res.json({ mensagem: 'Conta a receber removida' });
+
+// Título não é excluído: a exclusão apagava a dívida sem deixar rastro. Para anular uma
+// parcela use PUT com status CANCELADA e motivo (fica na auditoria).
+router.delete('/api/contas-receber/:idVenda/:numParcela', (req, res) => res.status(405).json({
+  error: 'Parcelas não são excluídas — cancele a parcela (status CANCELADA) informando o motivo',
 }));
 
 module.exports = router;

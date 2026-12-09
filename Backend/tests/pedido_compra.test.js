@@ -39,9 +39,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await pool.query('DELETE FROM condicao_pagamento_parcelas WHERE id_condicao_pagamento = ?', [idCondicao]);
-  await pool.query('DELETE FROM condicoes_pagamento WHERE id_condicao_pagamento = ?', [idCondicao]);
-  await pool.query("DELETE FROM formas_pagamento WHERE forma_pagamento = 'Forma Jest'");
+  // A condição foi usada por pedido e compra: a FK (RESTRICT) impede excluí-la — inativa.
+  await pool.query('UPDATE condicoes_pagamento SET ativo = FALSE WHERE id_condicao_pagamento = ?', [idCondicao]);
   await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`).send({ senha: 'admin_teste_123' });
   await pool.end();
 });
@@ -53,22 +52,30 @@ test('receber pedido de compra por completo gera NF-e + Contas a Pagar com parce
   });
   expect(pedido.status).toBe(201);
   const idPedido = pedido.body.id_pedido;
+  // Recebimento só depois da aprovação do pedido (RASCUNHO → ENVIADO, por gestor).
+  const aprovar = await request(app).put(`/api/pedidos-compra/${idPedido}/status`).set('Authorization', `Bearer ${token}`).send({ status: 'ENVIADO' });
+  expect(aprovar.status).toBe(200);
 
   const [itens] = await pool.query('SELECT id FROM itens_pedido_compra WHERE id_pedido = ?', [idPedido]);
   const idItem = itens[0].id;
 
-  // Tenta receber MUITO mais do que foi pedido — deve limitar em vez de inflar.
+  // Receber MUITO mais do que foi pedido é recusado (antes era cortado em silêncio).
+  const excesso = await request(app).post(`/api/pedidos-compra/${idPedido}/receber`).set('Authorization', `Bearer ${token}`)
+    .send({ recebimentos: [{ id_item: idItem, qtd_recebida: 999 }], nota: { numNfe: 5000, serie: 1, dataEmissaoNfe: '2026-10-20' } });
+  expect(excesso.status).toBe(400);
+  expect(excesso.body.error).toMatch(/só faltam 10/);
+
   const receber = await request(app).post(`/api/pedidos-compra/${idPedido}/receber`).set('Authorization', `Bearer ${token}`)
-    .send({ recebimentos: [{ id_item: idItem, qtd_recebida: 999 }] });
+    .send({ recebimentos: [{ id_item: idItem, qtd_recebida: 10 }], nota: { numNfe: 5001, serie: 1, dataEmissaoNfe: '2026-10-20' } });
   expect(receber.status).toBe(200);
   expect(receber.body.status).toBe('RECEBIDO');
-  expect(receber.body.id_nfe).toBeTruthy();
+  expect(receber.body.id_compra).toBeTruthy();
 
   const consultaProduto = await request(app).get(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${token}`);
-  expect(parseFloat(consultaProduto.body.saldo_atual)).toBe(10); // não 999 — capado no que faltava
+  expect(parseFloat(consultaProduto.body.saldo_atual)).toBe(10); // a tentativa de 999 não deixou rastro
 
   const [parcelas] = await pool.query(
-    'SELECT valor FROM contas_pagar WHERE id_nfe = ? ORDER BY numero_parcela', [receber.body.id_nfe]
+    'SELECT valor FROM contas_pagar WHERE id_compra = ? ORDER BY numero_parcela', [receber.body.id_compra]
   );
   expect(parcelas).toHaveLength(3);
   const soma = parcelas.reduce((s, p) => s + parseFloat(p.valor), 0);
@@ -76,12 +83,9 @@ test('receber pedido de compra por completo gera NF-e + Contas a Pagar com parce
 
   // Receber de novo um pedido já RECEBIDO deve ser bloqueado.
   const segundaTentativa = await request(app).post(`/api/pedidos-compra/${idPedido}/receber`).set('Authorization', `Bearer ${token}`)
-    .send({ recebimentos: [{ id_item: idItem, qtd_recebida: 1 }] });
+    .send({ recebimentos: [{ id_item: idItem, qtd_recebida: 1 }], nota: { numNfe: 5002, serie: 1, dataEmissaoNfe: '2026-10-20' } });
   expect(segundaTentativa.status).toBe(400);
 
-  await pool.query('DELETE FROM contas_pagar WHERE id_nfe = ?', [receber.body.id_nfe]);
-  await pool.query('DELETE FROM itens_nfe WHERE id_nfe = ?', [receber.body.id_nfe]);
-  await pool.query('DELETE FROM nfe WHERE id_nfe = ?', [receber.body.id_nfe]);
-  await pool.query('DELETE FROM itens_pedido_compra WHERE id_pedido = ?', [idPedido]);
-  await pool.query('DELETE FROM pedidos_compra WHERE id_pedido = ?', [idPedido]);
+  // Libera a forma de pagamento para o afterAll; a compra confirmada fica no histórico.
+  await pool.query('DELETE FROM contas_pagar WHERE id_compra = ?', [receber.body.id_compra]);
 });

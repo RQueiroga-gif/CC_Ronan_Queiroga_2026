@@ -1,6 +1,5 @@
 'use strict';
 
-const path    = require('path');
 const express = require('express');
 
 const env = require('./src/config/env');
@@ -8,6 +7,7 @@ const db  = require('./src/config/db');
 const { corsMiddleware, securityHeaders, requestLogger, iniciarPodaDeLogs } = require('./src/middleware/security');
 const { asyncHandler, sendError } = require('./src/utils/http');
 const mountRoutes = require('./src/routes');
+const { normalizarCampos } = require('./src/middleware/normalizar');
 
 const app = express();
 const { PORT, NODE_ENV, FRONTEND_DIR, DB_NAME, TRUST_PROXY } = env;
@@ -20,6 +20,11 @@ if (TRUST_PROXY) app.set('trust proxy', TRUST_PROXY);
 app.use(corsMiddleware());
 app.use(securityHeaders);
 app.use(express.json({ limit: '1mb' }));
+app.use(normalizarCampos); // CPF/CNPJ, CEP, telefone... só dígitos; siglas em maiúsculas
+// /app e /app/ redirecionam para a página principal. Servir o HTML direto em "/app/" deixava a
+// URL sem nome de arquivo, e o guard.js (que identifica a tela pelo nome) tratava como página
+// desconhecida -> "Acesso Negado" para quem já estava logado. Vem antes do static, que faria 301.
+app.get('/app', (req, res) => res.redirect(302, '/app/Sistema_RQShop.html'));
 app.use('/app', express.static(FRONTEND_DIR));
 
 const dbReady = db.initDatabase().catch((err) => {
@@ -67,7 +72,6 @@ app.get('/', (req, res) => res.json({
   frontend: `http://localhost:${PORT}/app`,
   timestamp: new Date().toISOString(),
 }));
-app.get('/app',    (req, res) => res.sendFile(path.join(FRONTEND_DIR, 'Sistema_RQShop.html')));
 app.get('/health', asyncHandler(async (req, res) => {
   await db.pool.query('SELECT 1');
   res.json({ status: 'ok', banco: DB_NAME, timestamp: new Date().toISOString() });

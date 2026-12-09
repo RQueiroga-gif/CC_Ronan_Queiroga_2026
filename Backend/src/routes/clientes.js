@@ -11,10 +11,19 @@ const { schemas, FIELDS } = require('../validations/schemas');
 const { validarCPF, validarCNPJ, validarCpfCnpjMiddleware } = require('../validations/cpfCnpj');
 const { asyncHandler, buildUpdate, paginatedQuery, csvLinha } = require('../utils/http');
 const { enviarExcel } = require('../utils/excel');
+const { registrarAuditoria, registrarExclusao } = require('../services/auditoria');
+const { ehGestor } = require('../config/governanca');
+
+// Limite de crédito é decisão financeira: quem vende não pode aumentar o crédito do próprio cliente.
+const podeDefinirCredito = (user) => ehGestor(user) || user?.perfil === 'FINANCEIRO';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
 const router = express.Router();
+
+// Leitura restrita a quem trabalha com o módulo (antes qualquer usuário logado lia tudo:
+// custos, dados pessoais de clientes, financeiro). Permissões extras também liberam.
+const LER_CLIENTES = requirePerfil(['ATENDENTE','SUPERVISOR','FINANCEIRO','VENDAS'], ['cadastros:clientes','operacoes:vendas','operacoes:orcamentos']);
 
 router.get('/api/clientes/export.csv', requirePerfil(['SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {
   const [rows] = await db.pool.query('SELECT * FROM clientes ORDER BY id_cliente');
@@ -50,7 +59,7 @@ router.get('/api/clientes/export.xlsx', requirePerfil(['SUPERVISOR','FINANCEIRO'
   ], rows);
 }));
 
-router.get('/api/clientes', asyncHandler(async (req, res) => {
+router.get('/api/clientes', LER_CLIENTES, asyncHandler(async (req, res) => {
   const search = req.query.search || '';
   const page   = Math.max(1, parseInt(req.query.page  || '1',  10));
   const limit  = Math.min(100, Math.max(1, parseInt(req.query.limit || '20', 10)));
@@ -63,7 +72,7 @@ router.get('/api/clientes', asyncHandler(async (req, res) => {
   res.json({ data: rows, total, page, limit });
 }));
 
-router.get('/api/clientes/:id', asyncHandler(async (req, res) => {
+router.get('/api/clientes/:id', LER_CLIENTES, asyncHandler(async (req, res) => {
   const [rows] = await db.pool.query('SELECT * FROM clientes WHERE id_cliente = ?', [req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Cliente não encontrado' });
   res.json(rows[0]);
@@ -115,7 +124,7 @@ router.post('/api/clientes/importar-csv', requirePerfil(['ATENDENTE','SUPERVISOR
         `INSERT INTO clientes (cliente,tipo,cpf_cnpj,email,telefone,cep,logradouro,numero,bairro,status)
          VALUES (?,?,?,?,?,?,?,?,?,?)`,
         [cliente, docDigitos.length === 14 ? 'JURIDICA' : 'FISICA', docDigitos,
-         linha.email || null, linha.telefone || null, (linha.cep || '').replace(/\D/g, '') || null,
+         linha.email || null, (linha.telefone || '').replace(/\D/g, '') || null, (linha.cep || '').replace(/\D/g, '') || null,
          linha.logradouro || null, linha.numero || null, linha.bairro || null, 'ATIVO']
       );
       resultado.importados++;
@@ -129,13 +138,23 @@ router.post('/api/clientes/importar-csv', requirePerfil(['ATENDENTE','SUPERVISOR
 router.put('/api/clientes/:id', requirePerfil(['ATENDENTE','SUPERVISOR','FINANCEIRO','VENDAS'], 'cadastros:clientes'), validatePartial(schemas.cliente), validarCpfCnpjMiddleware('cpf_cnpj'), asyncHandler(async (req, res) => {
   const upd = buildUpdate(req.body, FIELDS.cliente);
   if (!upd) return res.status(400).json({ error: 'Nenhum campo válido para atualizar' });
+  const [[antes]] = await db.pool.query('SELECT * FROM clientes WHERE id_cliente = ?', [req.params.id]);
+  if (!antes) return res.status(404).json({ error: 'Cliente não encontrado' });
+  if (req.body.limite_credito !== undefined && Number(req.body.limite_credito) !== Number(antes.limite_credito) && !podeDefinirCredito(req.user))
+    return res.status(403).json({ error: 'Somente o financeiro ou um supervisor pode alterar o limite de crédito' });
   const set = upd.fields.map((f) => `\`${f}\` = ?`).join(', ');
   await db.pool.query(`UPDATE clientes SET ${set} WHERE id_cliente = ?`, [...upd.values, req.params.id]);
+  registrarAuditoria('clientes', req.params.id, antes, Object.fromEntries(upd.fields.map((f, i) => [f, upd.values[i]])),
+    req.user.id_usuario, { ip: req.ip });
   res.json({ mensagem: 'Cliente atualizado' });
 }));
 
-router.delete('/api/clientes/:id', strictLimiter, requirePerfil(['ATENDENTE','SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {
+// Excluir cliente deixou de ser permitido ao atendente; fica um retrato do registro na auditoria.
+router.delete('/api/clientes/:id', strictLimiter, requirePerfil(['SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {
+  const [[antes]] = await db.pool.query('SELECT * FROM clientes WHERE id_cliente = ?', [req.params.id]);
+  if (!antes) return res.status(404).json({ error: 'Cliente não encontrado' });
   await db.pool.query('DELETE FROM clientes WHERE id_cliente = ?', [req.params.id]);
+  registrarExclusao('clientes', req.params.id, antes, req.user.id_usuario, { ip: req.ip });
   res.json({ mensagem: 'Cliente removido' });
 }));
 

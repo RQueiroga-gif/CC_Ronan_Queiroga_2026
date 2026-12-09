@@ -242,13 +242,20 @@ function showMainApp() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('mainApp').style.display = 'block';
   _popularMenuUsuario();
-  aplicarRBAC();
-  iniciarAvisoSessao();
-  iniciarPollingNotificacoes();
-  /* Monta ou reexibe a sidebar após confirmar login */
+  /* Monta (ou reexibe) o menu lateral ANTES do RBAC — os itens dele são filtrados ali. */
   const _sb = document.getElementById('kSidebarEl');
   if (_sb) { _sb.style.display = ''; document.body.classList.add('k-has-sidebar'); }
   else if (typeof kanekoMontarSidebar === 'function') kanekoMontarSidebar();
+  aplicarRBAC();
+  kanekoMontarDashboardsTopnav();
+  iniciarAvisoSessao();
+  iniciarPollingNotificacoes();
+  /* Veio de uma página de dashboard pelo menu lateral (Sistema_RQShop.html#secao=vendas). */
+  const secaoUrl = (window.location.hash.match(/secao=([A-Za-z]+)/) || [])[1];
+  if (secaoUrl) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    setTimeout(() => _navegarParaSecao(secaoUrl), 0);
+  }
 }
 
 function toggleUserMenu() {
@@ -403,9 +410,11 @@ async function kpConfirmarAtivacao2FA() {
 }
 
 async function kpDesativar2FA() {
-  if (!(await confirmarAcao('Desativar a autenticação em dois fatores da sua conta?', 'Desativar 2FA'))) return;
+  // A API exige a senha atual (uma sessão roubada não consegue tirar o 2FA).
+  const senha = await confirmarAcaoComSenha('Desativar a autenticação em dois fatores da sua conta?', 'Desativar 2FA');
+  if (!senha) return;
   try {
-    await fetchJson(`${API_BASE_URL}/auth/2fa/desativar`, { method: 'POST' });
+    await fetchJson(`${API_BASE_URL}/auth/2fa/desativar`, { method: 'POST', body: JSON.stringify({ senha }) });
     showToast('2FA desativado. Faça login novamente.', 'success');
     setTimeout(() => logout(), 1200);
   } catch (e) { showToast(e.message || 'Erro ao desativar 2FA', 'error'); }
@@ -434,11 +443,17 @@ async function kpSalvarDados(event) {
   const nome  = document.getElementById('kpEditNome').value.trim();
   const email = document.getElementById('kpEditEmail').value.trim();
   const btn   = document.getElementById('kpBtnSalvarDados');
+  // Trocar o e-mail de recuperação de senha exige a senha atual (a API confere).
+  let senha_atual;
+  if ((email || '') !== ((_kpData ?? currentUser)?.email || currentUser?.email_login || '')) {
+    senha_atual = await confirmarAcaoComSenha('O e-mail é usado para recuperar a senha. Confirme sua senha para alterá-lo.', 'Alterar e-mail');
+    if (!senha_atual) return;
+  }
   btn.disabled = true; btn.textContent = 'Salvando…';
   try {
     await fetchJson(`${API_BASE_URL}/api/me`, {
       method: 'PUT',
-      body: JSON.stringify({ nome, email }),
+      body: JSON.stringify({ nome, email, senha_atual }),
     });
     if (_kpData) { _kpData.nome = nome || _kpData.nome; _kpData.email = email; }
     currentUser.nome        = nome || currentUser.nome;
@@ -548,8 +563,11 @@ async function fecharModalFormulario(modalId, { reset = true, force = false, aft
 }
 
 function fecharModalAtivoComProtecao() {
+  // Popup de permissões extras aberto: ESC fecha só ele.
+  if (document.querySelector('.pmx-select.open')) { pmxFechar(); return true; }
   const fechadores = [
     ['modalConfirmar', null],
+    ['modalMotivo', null],
     // Cadeia de busca em cascata (Cidade → Estado → País) — checar do mais aninhado
     // (país) para o menos aninhado (cidade), pois pode haver vários abertos "por trás".
     ['modalBuscaPais', () => fecharModalBuscaPais()],
@@ -557,6 +575,8 @@ function fecharModalAtivoComProtecao() {
     ['modalBuscaEstado', () => fecharModalBuscaEstado()],
     ['modalCadastroEstado', () => fecharModalCadastroEstado()],
     ['modalBuscaCidade', () => fecharModalBuscaCidade()],
+    ['modalBuscaCondicaoPagamento', () => fecharModalBuscaCondicaoPagamento()],
+    ['modalBuscaProduto', () => fecharModalBuscaProduto()],
     ['modalCadastroCidade', () => fecharModalCadastroCidade()],
     // Modal rápido de Forma de Pagamento abre em cima do modal de Condição de Pagamento.
     ['modalCadastroFormaPagamento', () => fecharModalCadastroFormaPagamento()],
@@ -575,6 +595,8 @@ function fecharModalAtivoComProtecao() {
     ['modalAjusteEstoque', () => fecharModalAjusteEstoque()],
     ['modalNovoOrcamento', () => fecharModalNovoOrcamento()],
     ['modalNovoPedidoCompra', () => fecharModalNovoPedidoCompra()],
+    ['modalDetalheCompra', () => fecharModalDetalheCompra()],
+    ['modalNovaCompra', () => fecharModalNovaCompra()],
     ['modalMeta', () => fecharModalMeta()],
     ['modalToken', () => fecharModalToken()],
     ['editModalOverlay', () => fecharModalEdicao()],
@@ -670,6 +692,12 @@ function aplicarRBAC() {
 
   /* Sincroniza com o mapa de permissions.js (topbar.js) */
   if (typeof kanekoFiltrarTopnavPrincipal === 'function') kanekoFiltrarTopnavPrincipal();
+
+  /* Menu lateral: grupo sem nenhum item visível some. */
+  document.querySelectorAll('#kSidebarEl .k-group').forEach((g) => {
+    const algumVisivel = Array.from(g.querySelectorAll('.k-sub-item')).some((it) => it.style.display !== 'none');
+    g.style.display = algumVisivel ? '' : 'none';
+  });
 }
 
 function iniciarAvisoSessao() {
@@ -746,6 +774,17 @@ function formatCurrency(v) {
   return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+// Data "AAAA-MM-DD" (coluna DATE) como meia-noite LOCAL. new Date("AAAA-MM-DD") seria meia-noite
+// UTC — no Brasil, 21h do dia anterior: uma conta vencendo hoje apareceria como vencida.
+function _dataLocal(v) {
+  if (!v) return null;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    const [a, m, d] = v.split('-').map(Number);
+    return new Date(a, m - 1, d);
+  }
+  return new Date(v);
+}
+
 function formatDate(v) {
   if (!v) return '—';
   // Datas "puras" (YYYY-MM-DD, sem horário) são interpretadas pelo JS como UTC meia-noite;
@@ -753,6 +792,10 @@ function formatDate(v) {
   const d = typeof v === 'string' && !v.includes('T') ? new Date(`${v}T00:00:00`) : new Date(v);
   return isNaN(d.getTime()) ? escapeHtml(v) : d.toLocaleDateString('pt-BR');
 }
+
+// "AAAA-MM-DD" do dia LOCAL do navegador (toISOString() converteria para UTC e, à noite no
+// Brasil, já devolveria o dia seguinte).
+const _hojeLocalISO = () => new Date().toLocaleDateString('sv-SE');
 
 function loadTheme() {
   const saved = localStorage.getItem(themeKey);
@@ -822,6 +865,11 @@ function _mostrarResultadoImportacao(res) {
   const msg = `${res.importados} registro(s) importado(s)` + (res.erros.length ? ` — ${res.erros.length} com erro (veja o console)` : '');
   showToast(msg, res.erros.length ? 'warning' : 'success');
   if (res.erros.length) console.warn('Erros na importação CSV:', res.erros);
+  // Saldo da planilha ignorado (só supervisor lança saldo inicial, como inventário no Kardex).
+  if (res.avisos?.length) {
+    showToast(`${res.avisos.length} produto(s) importado(s) com saldo 0 — o saldo da planilha só é aceito de um supervisor (inventário)`, 'warning');
+    console.warn('Avisos da importação CSV:', res.avisos);
+  }
 }
 
 function importarProdutosCsv(inputEl) {
@@ -955,7 +1003,6 @@ function aplicarMascarasCadastro() {
     ['cpfCnpjCliente', formatarCpfCnpj, 18],
     ['cnpjFornecedor', formatarCpfCnpj, 18],
     ['ec_cpf', formatarCpfCnpj, 18],
-    ['ef_cnpj', formatarCpfCnpj, 18],
   ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
 
   [
@@ -968,7 +1015,6 @@ function aplicarMascarasCadastro() {
     ['cepFornecedor', formatarCEP, 9],
     ['cepColab', formatarCEP, 9],
     ['ec_cep', formatarCEP, 9],
-    ['ef_cep', formatarCEP, 9],
     ['ef2_cep', formatarCEP, 9],
   ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
 
@@ -979,7 +1025,6 @@ function aplicarMascarasCadastro() {
     ['foneColab', formatarTelefone, 15],
     ['ec_fone', formatarTelefone, 15],
     ['ec_celular', formatarTelefone, 15],
-    ['ef_fone', formatarTelefone, 15],
     ['ef2_fone', formatarTelefone, 15],
   ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
 }
@@ -1009,13 +1054,12 @@ function setTableLoading(tbodyId, cols, linhas = 5) {
 const _SECAO_TITULOS = {
   estoque: 'Estoque', produtos: 'Produtos', vendas: 'Vendas / NF-e',
   marcas: 'Marcas', grupos: 'Grupos / Categorias',
-  caixa: 'Caixa',
-  pedidos: 'Pedidos', clientes: 'Clientes', fornecedores: 'Fornecedores',
+  clientes: 'Clientes', fornecedores: 'Fornecedores',
   colaboradores: 'Colaboradores', usuarios: 'Usuários',
   paises: 'Países', estados: 'Estados', cidades: 'Cidades',
   contasPagar: 'Contas a Pagar', contasReceber: 'Contas a Receber', relatorios: 'Relatórios',
   condicoesPagamento: 'Condições de Pagamento',
-  orcamentos: 'Orçamentos', pedidosCompra: 'Pedidos de Compra',
+  orcamentos: 'Orçamentos', pedidosCompra: 'Pedidos de Compra', compras: 'Compras (Notas de Entrada)',
   backup: 'Backup',
 };
 
@@ -1030,36 +1074,22 @@ const _PERM_SECAO = {
   paises:        ['cadastros',  'localidades'],
   estados:       ['cadastros',  'localidades'],
   cidades:       ['cadastros',  'localidades'],
-  pedidos:       ['operacoes',  'vendas'],
   vendas:        ['operacoes',  'vendas'],
   estoque:       ['operacoes',  'estoque'],
   contasPagar:   ['financeiro', 'contasPagar'],
   contasReceber: ['financeiro', 'contasReceber'],
-  caixa:         ['operacoes',  'caixa'],
   condicoesPagamento: ['financeiro', 'condicoesPagamento'],
   relatorios:    ['sistema',    'relatorios'],
   usuarios:      ['sistema',    'usuarios'],
   orcamentos:    ['operacoes',  'orcamentos'],
   pedidosCompra: ['operacoes',  'pedidosCompra'],
-};
-
-// Seções por grupo de topnav
-const _GRUPO_SECOES = {
-  cadastros:  ['paises', 'estados', 'cidades', 'clientes', 'fornecedores', 'produtos', 'marcas', 'grupos'],
-  operacoes:  ['orcamentos', 'pedidos', 'vendas', 'pedidosCompra', 'estoque'],
-  financeiro: ['contasPagar', 'contasReceber', 'condicoesPagamento'],
-  sistema:    ['colaboradores', 'relatorios', 'usuarios'],
-};
-
-const _GRUPO_TITULOS = {
-  cadastros: 'Cadastros', operacoes: 'Operações',
-  financeiro: 'Financeiro', sistema: 'Sistema',
+  compras:       ['operacoes',  'compras'],
 };
 
 const _SECAO_GRUPO = {
   clientes: 'cadastros', fornecedores: 'cadastros', produtos: 'cadastros', marcas: 'cadastros', grupos: 'cadastros',
   paises: 'cadastros', estados: 'cadastros', cidades: 'cadastros',
-  pedidos: 'operacoes', vendas: 'operacoes', estoque: 'operacoes', orcamentos: 'operacoes', pedidosCompra: 'operacoes',
+  vendas: 'operacoes', estoque: 'operacoes', orcamentos: 'operacoes', pedidosCompra: 'operacoes', compras: 'operacoes',
   contasPagar: 'financeiro', contasReceber: 'financeiro', condicoesPagamento: 'financeiro',
   colaboradores: 'sistema', relatorios: 'sistema', usuarios: 'sistema',
 };
@@ -1073,47 +1103,18 @@ function toggleGrupo(id) {
 }
 
 function _setMenuAtivo(secao) {
-  document.querySelectorAll('.topnav a, .topnav-item').forEach((a) => a.classList.remove('active'));
-  const link = document.getElementById('menu-link-' + secao);
-  if (link) link.classList.add('active');
+  // Topbar: só "Painel Principal" é desta página (os outros dashboards são páginas próprias).
+  document.getElementById('menu-link-dashboard')?.classList.toggle('active', !secao || secao === 'dashboard');
+  // Menu lateral: marca o item e abre o grupo dele.
+  if (typeof kanekoMarcarItemSidebar === 'function') kanekoMarcarItemSidebar(secao);
 }
 
-function toggleTopnavGrupo(name) {
-  // Verifica se o perfil tem acesso a ALGUMA seção do grupo
-  const secoes  = _GRUPO_SECOES[name] || [];
-  const perfil  = currentUser?.perfil;
-  const temAcesso = secoes.some(s => {
-    const p = _PERM_SECAO[s];
-    return !p || kanekoTemTopbar(perfil, p[0], p[1]);
+// Dashboards no topbar: mostra só os que o perfil pode ver.
+function kanekoMontarDashboardsTopnav() {
+  const perfil = currentUser?.perfil;
+  document.querySelectorAll('#topnav [data-dashboard]').forEach((a) => {
+    a.style.display = kanekoTemDashboard(perfil, a.dataset.dashboard) ? '' : 'none';
   });
-
-  if (!temAcesso && secoes.length) {
-    // Sem acesso a nada no grupo — mostra modal listando o que está bloqueado
-    _abrirModalAreaRestrita(_GRUPO_TITULOS[name] || name, null);
-    return;
-  }
-
-  // Tem acesso a pelo menos uma seção — abre o dropdown normalmente
-  const drop  = document.getElementById('topnav-drop-' + name);
-  if (!drop) return;
-  const group   = drop.closest('.topnav-group');
-  const btn     = group && group.querySelector('.topnav-group-btn');
-  const wasOpen = drop.classList.contains('open');
-  document.querySelectorAll('.topnav-drop').forEach((d) => {
-    d.classList.remove('open');
-    const g = d.closest('.topnav-group');
-    if (g) g.classList.remove('open');
-    d.style.top = ''; d.style.left = '';
-  });
-  if (!wasOpen) {
-    if (btn) {
-      const rect = btn.getBoundingClientRect();
-      drop.style.top  = (rect.bottom + 6) + 'px';
-      drop.style.left = rect.left + 'px';
-    }
-    drop.classList.add('open');
-    if (group) group.classList.add('open');
-  }
 }
 
 function _setTopbarSecao(nome) {
@@ -1263,9 +1264,9 @@ function _navegarParaSecao(secao) {
     relatorios:    () => { carregarAtividades(); carregarAuditoria(); carregarRelatorioVendas(); },
     orcamentos:    () => carregarOrcamentos(),
     pedidosCompra: () => carregarPedidosCompra(),
-    caixa:         () => carregarResumoCaixa(),
+    compras:       () => carregarCompras(),
     estoque:       () => carregarProdutos().then(renderizarEstoque),
-    produtos:      () => carregarProdutos().then(() => { renderizarProdutosTabela(); renderizarEstoque(); }),
+    produtos:      () => { carregarUnidadesMedida(); return carregarProdutos().then(() => { renderizarProdutosTabela(); renderizarEstoque(); }); },
     marcas:        () => carregarMarcasGrupos(),
     grupos:        () => carregarMarcasGrupos(),
     vendas:        () => carregarVendas().then(renderizarSalesHistory),
@@ -1286,9 +1287,9 @@ function navegarPara(secao) {
 let _resumoDashboard = null;
 
 async function carregarDados() {
-  setTableLoading('inventoryBody', 6);
+  setTableLoading('inventoryBody', 5);
   setTableLoading('produtosBody', 7);
-  setTableLoading('fornecedoresBody', 5);
+  setTableLoading('fornecedoresBody', 8);
   setTableLoading('clientesBody', 4);
   setTableLoading('historyBody', 6);
 
@@ -1381,191 +1382,6 @@ async function carregarVendas(page) {
     appState.vendas = res.data;
     paginacao.vendas.total = res.total;
   } catch (e) { console.error(e); }
-}
-
-let _caixaResumoAtual = null;
-
-async function carregarResumoCaixa() {
-  try {
-    const data = await fetchJson(`${API_BASE_URL}/api/caixa/resumo`);
-    _caixaResumoAtual = data;
-    const resumo = document.getElementById('caixaResumo');
-    const movimentos = document.getElementById('caixaMovimentos');
-    if (resumo) {
-      const caixa = data.caixa;
-      const aberto = caixa?.status === 'ABERTO';
-      const pillClasse = !caixa ? '' : aberto ? 'aberto' : 'fechado';
-      const pillTexto  = !caixa ? 'Sem caixa aberto' : aberto ? 'Aberto' : 'Fechado';
-      const displayClasse = !caixa ? 'zerado' : aberto ? '' : 'fechado';
-      const desde = caixa?.data_abertura
-        ? new Date(caixa.data_abertura).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-        : null;
-      resumo.innerHTML = `
-        <div class="caixa-painel">
-          <div class="caixa-painel-top">
-            <span class="caixa-status-pill ${pillClasse}"><span class="dot"></span>${pillTexto}</span>
-            ${desde && aberto ? `<span class="caixa-painel-meta">Aberto em ${desde}</span>` : ''}
-          </div>
-          <div class="caixa-display-label">Valor em caixa</div>
-          <div class="caixa-display ${displayClasse}">${formatCurrency(data.valor_atual || 0)}</div>
-          <div class="caixa-painel-sub">
-            <div class="caixa-painel-sub-item">
-              <span class="caixa-painel-sub-label">Valor inicial</span>
-              <span class="caixa-painel-sub-val">${formatCurrency(caixa?.valor_inicial || 0)}</span>
-            </div>
-            <div class="caixa-painel-sub-item">
-              <span class="caixa-painel-sub-label">Movimentos</span>
-              <span class="caixa-painel-sub-val">${data.qtd_movimentos || 0}</span>
-            </div>
-          </div>
-        </div>`;
-    }
-    if (movimentos) {
-      movimentos.innerHTML = !data.movimentos?.length
-        ? '<div style="padding:24px;text-align:center;color:var(--muted)">Nenhum movimento registrado.</div>'
-        : data.movimentos.map((m) => {
-            const ent = m.tipo === 'ENTRADA';
-            return `<div class="caixa-fita-linha">
-              <span class="caixa-fita-tipo ${ent ? 'entrada' : 'saida'}">${ent ? 'Entrada' : 'Saída'}</span>
-              <span>${escapeHtml(m.descricao || '—')}</span>
-              <span>${escapeHtml(m.forma_pagamento || '—')}</span>
-              <span>${m.id_venda ? `#${escapeHtml(String(m.id_venda))}` : '—'}</span>
-              <span class="caixa-fita-valor ${ent ? 'entrada' : 'saida'}">${ent ? '+' : '−'} ${formatCurrency(m.valor)}</span>
-            </div>`;
-          }).join('');
-    }
-    const aberto = Boolean(data.caixa_aberta);
-    const btnAbrir = document.getElementById('btnAbrirCaixa');
-    const btnFechar = document.getElementById('btnFecharCaixa');
-    const btnMovimento = document.getElementById('btnNovoMovimentoCaixa');
-    if (btnAbrir)    btnAbrir.style.display    = aberto ? 'none' : '';
-    if (btnFechar)   btnFechar.style.display   = aberto ? '' : 'none';
-    if (btnMovimento) btnMovimento.style.display = aberto ? '' : 'none';
-  } catch (err) {
-    console.error(err);
-    showToast(err.message || 'Erro ao carregar caixa', 'error');
-  }
-}
-
-// ─── ABRIR CAIXA ───────────────────────────────────────────────────────────────
-
-function abrirCaixaModal() {
-  document.getElementById('caixaValorInicial').value = '';
-  document.getElementById('caixaAberturaObs').value = '';
-  document.getElementById('modalAbrirCaixa').style.display = 'flex';
-  marcarModalComoLimpo('modalAbrirCaixa');
-}
-function fecharModalAbrirCaixa(force = false) {
-  return fecharModalFormulario('modalAbrirCaixa', { force });
-}
-async function confirmarAbrirCaixa(event) {
-  event.preventDefault();
-  const valorInicial = parseFloat(document.getElementById('caixaValorInicial').value || '0');
-  const observacoes = document.getElementById('caixaAberturaObs').value.trim() || null;
-  if (!Number.isFinite(valorInicial) || valorInicial < 0) {
-    showToast('Informe um valor inicial válido', 'error');
-    return;
-  }
-  await withLoading(event, async () => {
-    try {
-      await fetchJson(`${API_BASE_URL}/api/caixa/abrir`, {
-        method: 'POST',
-        body: JSON.stringify({ valor_inicial: valorInicial, observacoes }),
-      });
-      showToast('Caixa aberto com sucesso');
-      fecharModalAbrirCaixa(true);
-      await carregarResumoCaixa();
-    } catch (err) { showToast(err.message || 'Erro ao abrir caixa', 'error'); }
-  });
-}
-
-// ─── FECHAR CAIXA (com conferência) ────────────────────────────────────────────
-
-function abrirModalFecharCaixa() {
-  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
-  document.getElementById('caixaValorEsperado').textContent = formatCurrency(esperado);
-  document.getElementById('caixaValorContado').value = '';
-  document.getElementById('caixaDiferenca').textContent = formatCurrency(0);
-  document.getElementById('caixaFechamentoObs').value = '';
-  document.getElementById('modalFecharCaixa').style.display = 'flex';
-  marcarModalComoLimpo('modalFecharCaixa');
-}
-function fecharModalFecharCaixa(force = false) {
-  return fecharModalFormulario('modalFecharCaixa', { force });
-}
-function _atualizarDiferencaCaixa() {
-  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
-  const contado = parseFloat(document.getElementById('caixaValorContado').value || '0');
-  const diferenca = (Number.isFinite(contado) ? contado : 0) - esperado;
-  const el = document.getElementById('caixaDiferenca');
-  el.textContent = formatCurrency(diferenca);
-  el.style.color = diferenca < 0 ? 'var(--danger)' : diferenca > 0 ? 'var(--success)' : '';
-}
-async function confirmarFecharCaixa(event) {
-  event.preventDefault();
-  const valorContado = parseFloat(document.getElementById('caixaValorContado').value || '');
-  const observacoes = document.getElementById('caixaFechamentoObs').value.trim() || null;
-  if (!Number.isFinite(valorContado) || valorContado < 0) {
-    showToast('Informe o valor contado em caixa', 'error');
-    return;
-  }
-  const esperado = Number(_caixaResumoAtual?.valor_atual || 0);
-  const diferenca = valorContado - esperado;
-  if (Math.abs(diferenca) >= 0.01) {
-    const sinal = diferenca > 0 ? 'sobra' : 'falta';
-    const ok = await confirmarAcao(
-      `Há uma diferença de ${formatCurrency(Math.abs(diferenca))} (${sinal}) entre o valor contado e o esperado pelo sistema. Fechar mesmo assim?`,
-      'Confirmar Fechamento'
-    );
-    if (!ok) return;
-  }
-  await withLoading(event, async () => {
-    try {
-      await fetchJson(`${API_BASE_URL}/api/caixa/fechar`, {
-        method: 'POST',
-        body: JSON.stringify({ valor_contado: valorContado, observacoes }),
-      });
-      showToast('Caixa fechado com sucesso');
-      fecharModalFecharCaixa(true);
-      await carregarResumoCaixa();
-    } catch (err) { showToast(err.message || 'Erro ao fechar caixa', 'error'); }
-  });
-}
-
-// ─── SANGRIA / SUPRIMENTO ──────────────────────────────────────────────────────
-
-function abrirModalMovimentoCaixa() {
-  document.getElementById('movCaixaTipo').value = 'SAIDA';
-  document.getElementById('movCaixaValor').value = '';
-  document.getElementById('movCaixaMotivo').value = '';
-  document.getElementById('modalMovimentoCaixa').style.display = 'flex';
-  marcarModalComoLimpo('modalMovimentoCaixa');
-}
-function fecharModalMovimentoCaixa(force = false) {
-  return fecharModalFormulario('modalMovimentoCaixa', { force });
-}
-async function confirmarMovimentoCaixa(event) {
-  event.preventDefault();
-  const tipo = document.getElementById('movCaixaTipo').value;
-  const valor = parseFloat(document.getElementById('movCaixaValor').value || '0');
-  const motivo = document.getElementById('movCaixaMotivo').value.trim();
-  if (!Number.isFinite(valor) || valor <= 0) {
-    showToast('Informe um valor válido', 'error');
-    return;
-  }
-  const rotulo = tipo === 'ENTRADA' ? 'Suprimento' : 'Sangria';
-  const descricao = motivo ? `${rotulo}: ${motivo}` : rotulo;
-  await withLoading(event, async () => {
-    try {
-      await fetchJson(`${API_BASE_URL}/api/caixa/movimentos`, {
-        method: 'POST',
-        body: JSON.stringify({ tipo, valor, descricao }),
-      });
-      showToast('Movimento registrado');
-      fecharModalMovimentoCaixa(true);
-      await carregarResumoCaixa();
-    } catch (err) { showToast(err.message || 'Erro ao registrar movimento', 'error'); }
-  });
 }
 
 function renderizarPaginacao(entidade, tbodyId, fnAnterior, fnProxima) {
@@ -2425,7 +2241,6 @@ function renderizarEstoque() {
   // o inventário ativo; para vê-lo/reativá-lo, use a tela de Produtos.
   const lista = (appState.produtos || []).filter((p) => p.status !== 'INATIVO');
   if (!lista.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum produto ativo em estoque</td></tr>'; _atualizarResumoEstoque(); return; }
-  const podeExcluir = ['ADMIN','SUPERVISOR','ESTOQUE'].includes(currentUser?.perfil);
   tbody.innerHTML = lista.map((p) => {
     const s = parseFloat(p.saldo_atual||0), m = parseFloat(p.estoque_minimo||0);
     const cls  = s > m*2 ? 'success' : s > m ? 'warning' : 'danger';
@@ -2436,11 +2251,6 @@ function renderizarEstoque() {
       <td>${formatCurrency(p.preco_venda)}</td>
       <td>${escapeHtml(String(s))} un.<div class="progress"><div style="width:${Math.min((s/Math.max(m*3,1))*100,100)}%"></div></div></td>
       <td><span class="status ${cls}">${txt}</span></td>
-      <td style="white-space:nowrap">
-        <button class="btn-icon" onclick="mostrarMovimentosEstoque(${p.id_produto})" title="Histórico de movimentos">📋 Kardex</button>
-        ${podeExcluir ? `<button class="btn-icon" onclick="darBaixaProduto(${p.id_produto})" title="Inativa o produto sem apagar o histórico">📤 Dar Baixa</button>
-        <button class="btn-icon btn-danger-icon" onclick="excluirProduto(${p.id_produto})">🗑 Apagar</button>` : ''}
-      </td>
     </tr>`;
   }).join('');
   _atualizarResumoEstoque();
@@ -2453,6 +2263,8 @@ function renderizarProdutosTabela() {
   if (!tbody) return;
   if (!appState.produtos.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhum produto cadastrado</td></tr>'; return; }
   const podeEditar = ['ADMIN','SUPERVISOR','ESTOQUE','COMPRAS'].includes(currentUser?.perfil);
+  // Kardex: a API só libera para quem trabalha com estoque.
+  const podeKardex = kanekoTemTopbar(currentUser?.perfil, 'operacoes', 'estoque');
   tbody.innerHTML = appState.produtos.map((p) => {
     const s = parseFloat(p.saldo_atual||0), m = parseFloat(p.estoque_minimo||0);
     const cls = s > m*2 ? 'success' : s > m ? 'warning' : 'danger';
@@ -2464,6 +2276,7 @@ function renderizarProdutosTabela() {
       <td>${escapeHtml(String(p.estoque_minimo||0))}</td>
       <td>${escapeHtml(p.status||'ATIVO')}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
+        ${podeKardex ? `<button class="btn-icon" onclick="mostrarMovimentosEstoque(${p.id_produto})" title="Histórico de entradas e saídas (Kardex)">📋 Kardex</button>` : ''}
         ${podeEditar ? `<button class="btn-icon" onclick="editarProduto(${p.id_produto})">✏️ Editar</button>
         ${p.status === 'INATIVO'
           ? `<button class="btn-icon" onclick="reativarProduto(${p.id_produto})">↩️ Reativar</button>`
@@ -2482,9 +2295,8 @@ function renderizarProdutosTabela() {
 
 async function cadastrarProduto(event) {
   event.preventDefault();
-  const precoVal      = document.getElementById('precoVendaProd').value;
+  // Preços são opcionais (podem ser definidos depois); vazio é gravado como 0.
   const estoqueMinVal = document.getElementById('estoqueMinimoInput').value;
-  if (!precoVal)      { showToast('Preço de Venda é obrigatório', 'error'); return; }
   if (!estoqueMinVal) { showToast('Estoque Mínimo é obrigatório', 'error'); return; }
   await withLoading(event, async () => {
     const dados = {
@@ -2499,8 +2311,15 @@ async function cadastrarProduto(event) {
       status:         document.getElementById('statusProdutoForm').value,
     };
     try {
-      await fetchJson(`${API_BASE_URL}/api/produtos`, { method: 'POST', body: JSON.stringify(dados) });
-      showToast('Produto cadastrado! Para dar entrada no estoque, use Estoque → Ajuste de Estoque.');
+      const criado = await fetchJson(`${API_BASE_URL}/api/produtos`, { method: 'POST', body: JSON.stringify(dados) });
+      const aposCadastrar = _aposCadastrarProduto;
+      _aposCadastrarProduto = null;
+      if (aposCadastrar) {
+        showToast('Produto cadastrado e incluído na compra.');
+        await aposCadastrar(criado.id_produto);
+      } else {
+        showToast('Produto cadastrado! A entrada no estoque vem pela Compra ou por Estoque → Ajuste de Estoque.');
+      }
       fecharModalCadastroProduto(true);
       await carregarProdutos();
       renderizarProdutosTabela();
@@ -2566,13 +2385,17 @@ async function reativarProduto(id_produto) {
 function renderizarFornecedores() {
   const tbody = document.getElementById('fornecedoresBody');
   if (!tbody) return;
-  if (!appState.fornecedores.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum fornecedor cadastrado</td></tr>'; return; }
+  if (!appState.fornecedores.length) { tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum fornecedor cadastrado</td></tr>'; return; }
+  // Colunas na mesma ordem do cadastro: tipo, razão social/fantasia, cidade, telefone, e-mail, documento, condição.
   tbody.innerHTML = appState.fornecedores.map((f) => `
     <tr>
-      <td>${escapeHtml(f.fornecedor)}</td>
-      <td>${escapeHtml(formatarCpfCnpj(f.cpf_cnpj) || '—')}</td>
+      <td><span class="status ${f.tipo === 'FISICA' ? 'warning' : 'success'}" style="font-size:.72rem;padding:.15rem .5rem">${f.tipo === 'FISICA' ? 'PF' : 'PJ'}</span></td>
+      <td>${escapeHtml(f.fornecedor)}${f.nome_fantasia ? `<br><span style="font-size:.78rem;color:var(--muted)">${escapeHtml(f.nome_fantasia)}</span>` : ''}</td>
+      <td>${f.cidade ? `${escapeHtml(f.cidade)}${f.uf ? `/${escapeHtml(f.uf)}` : ''}` : '—'}</td>
       <td>${escapeHtml(formatarTelefone(f.telefone) || '—')}</td>
       <td>${escapeHtml(f.email||'—')}</td>
+      <td>${escapeHtml(formatarCpfCnpj(f.cpf_cnpj) || '—')}</td>
+      <td>${escapeHtml(f.condicao_pagamento || 'À vista')}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         <button class="btn-icon" onclick="editarFornecedor(${f.id_fornecedor})">✏️ Editar</button>
         <button class="btn-icon btn-danger-icon" onclick="excluirFornecedor(${f.id_fornecedor})">🗑 Apagar</button>
@@ -2586,42 +2409,74 @@ function renderizarFornecedores() {
   _atualizarResumoFornecedores();
 }
 
+// Rótulos e placeholders do formulário conforme Físico (PF) ou Jurídico (PJ).
+function ajustarTipoFornecedor() {
+  const pf = document.getElementById('tipoFornecedor')?.value === 'FISICA';
+  const req = ' <span class="cf-req">*</span>';
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set('lblNomeFornecedor', (pf ? 'Nome Completo:' : 'Razão Social:') + req);
+  set('lblFantasiaFornecedor', pf ? 'Apelido / Nome Comercial:' : 'Nome Fantasia:');
+  set('lblDocFornecedor', (pf ? 'CPF:' : 'CNPJ:') + req);
+  set('lblIeFornecedor', pf ? 'RG:' : 'Inscrição Estadual:');
+  const ph = (id, txt) => { const el = document.getElementById(id); if (el) el.placeholder = txt; };
+  ph('nomeFornecedor', pf ? 'Nome completo do fornecedor' : 'Razão social da empresa');
+  ph('cnpjFornecedor', pf ? '000.000.000-00' : '00.000.000/0001-00');
+  ph('ieFornecedor', pf ? 'Número do RG' : 'Número ou ISENTO');
+  const doc = document.getElementById('cnpjFornecedor');
+  if (doc) { doc.maxLength = pf ? 14 : 18; doc.value = formatarCpfCnpj(somenteDigitos(doc.value, pf ? 11 : 14)); }
+}
+
+// Cadastro (POST) e edição (PUT) usam o mesmo formulário — idFornecedorEdicao define qual.
 async function cadastrarFornecedor(event) {
   event.preventDefault();
-  const emailForn = document.getElementById('emailFornecedor').value;
-  const cepForn   = document.getElementById('cepFornecedor')?.value;
-  const docForn   = document.getElementById('cnpjFornecedor').value;
-  const foneForn  = document.getElementById('telefoneFornecedor')?.value;
-  const enderForn = document.getElementById('enderFornecedor')?.value;
-  const bairroForn= document.getElementById('bairroFornecedor')?.value;
-  if (!docForn)                     { showToast('CNPJ/CPF é obrigatório', 'error'); return; }
-  if (!validarCpfCnpj(docForn))     { showToast('CPF ou CNPJ inválido — verifique os dígitos', 'error'); return; }
-  if (!emailForn)                   { showToast('E-mail é obrigatório', 'error'); return; }
-  if (!validarEmail(emailForn))     { showToast('E-mail inválido', 'error'); return; }
-  if (!foneForn)                    { showToast('Telefone é obrigatório', 'error'); return; }
-  if (!validarTelefone(foneForn))   { showToast('Telefone inválido — use formato (XX) XXXXX-XXXX', 'error'); return; }
-  if (!enderForn)                   { showToast('Endereço é obrigatório', 'error'); return; }
-  if (!bairroForn)                  { showToast('Bairro é obrigatório', 'error'); return; }
-  if (!cepForn)                     { showToast('CEP é obrigatório', 'error'); return; }
-  if (!validarCEP(cepForn))         { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  const valor = (id) => (document.getElementById(id)?.value || '').trim();
+  const idEdicao = valor('idFornecedorEdicao');
+  const tipo = valor('tipoFornecedor') || 'JURIDICA';
+  const pf = tipo === 'FISICA';
+  const doc = somenteDigitos(valor('cnpjFornecedor'), 14);
+
+  if (!valor('nomeFornecedor'))         { showToast(pf ? 'Nome completo é obrigatório' : 'Razão social é obrigatória', 'error'); return; }
+  if (!valor('enderFornecedor'))        { showToast('Endereço é obrigatório', 'error'); return; }
+  if (!valor('bairroFornecedor'))       { showToast('Bairro é obrigatório', 'error'); return; }
+  if (!valor('cepFornecedor'))          { showToast('CEP é obrigatório', 'error'); return; }
+  if (!validarCEP(valor('cepFornecedor'))) { showToast('CEP inválido — use formato 00000-000', 'error'); return; }
+  if (!valor('telefoneFornecedor'))     { showToast('Telefone/celular é obrigatório', 'error'); return; }
+  if (!validarTelefone(valor('telefoneFornecedor'))) { showToast('Telefone inválido — use (XX) XXXX-XXXX ou (XX) XXXXX-XXXX', 'error'); return; }
+  if (!valor('emailFornecedor'))        { showToast('E-mail é obrigatório', 'error'); return; }
+  if (!validarEmail(valor('emailFornecedor'))) { showToast('E-mail inválido', 'error'); return; }
+  if (!doc)                             { showToast(`${pf ? 'CPF' : 'CNPJ'} é obrigatório`, 'error'); return; }
+  if (doc.length !== (pf ? 11 : 14))    { showToast(pf ? 'Pessoa física: informe um CPF (11 dígitos)' : 'Pessoa jurídica: informe um CNPJ (14 dígitos)', 'error'); return; }
+  if (!validarCpfCnpj(doc))             { showToast(`${pf ? 'CPF' : 'CNPJ'} inválido — verifique os dígitos`, 'error'); return; }
+
+  const dados = {
+    tipo,
+    fornecedor:            valor('nomeFornecedor'),
+    nome_fantasia:         valor('fantasiaFornecedor') || null,
+    logradouro:            valor('enderFornecedor'),
+    numero:                valor('numeroFornecedor') || null,
+    complemento:           valor('complFornecedor') || null,
+    bairro:                valor('bairroFornecedor'),
+    cep:                   somenteDigitos(valor('cepFornecedor'), 8),
+    id_cidade:             parseInt(valor('cidadeFornecedor'), 10) || null,
+    telefone:              somenteDigitos(valor('telefoneFornecedor'), 11),
+    email:                 valor('emailFornecedor'),
+    cpf_cnpj:              doc,
+    registro_geral:        valor('ieFornecedor') || null,
+    id_condicao_pagamento: parseInt(valor('condPagtoFornecedor'), 10) || null,
+    status:                idEdicao ? (valor('statusFornecedor') || 'ATIVO') : 'ATIVO',
+  };
   await withLoading(event, async () => {
-    const dados = {
-      fornecedor:  document.getElementById('nomeFornecedor').value,
-      cpf_cnpj:    somenteDigitos(document.getElementById('cnpjFornecedor').value, 14) || null,
-      telefone:    formatarTelefone(document.getElementById('telefoneFornecedor').value) || null,
-      email:       document.getElementById('emailFornecedor').value,
-      logradouro:  document.getElementById('enderFornecedor')?.value || null,
-      bairro:      document.getElementById('bairroFornecedor')?.value || null,
-      id_cidade:   parseInt(document.getElementById('cidadeFornecedor')?.value||'0') || null,
-      cep:         (document.getElementById('cepFornecedor')?.value || '').replace(/\D/g, '') || null,
-      status:      'ATIVO',
-    };
     try {
-      await fetchJson(`${API_BASE_URL}/api/fornecedores`, { method: 'POST', body: JSON.stringify(dados) });
-      showToast('Fornecedor cadastrado com sucesso!');
+      if (idEdicao) {
+        await fetchJson(`${API_BASE_URL}/api/fornecedores/${idEdicao}`, { method: 'PUT', body: JSON.stringify(dados) });
+        showToast('Fornecedor atualizado!');
+      } else {
+        await fetchJson(`${API_BASE_URL}/api/fornecedores`, { method: 'POST', body: JSON.stringify(dados) });
+        showToast('Fornecedor cadastrado com sucesso!');
+      }
       fecharModalCadastroFornecedor(true);
       await carregarFornecedores();
-    } catch (err) { showToast(err.message || 'Erro ao cadastrar fornecedor', 'error'); }
+    } catch (err) { showToast(err.message || 'Erro ao salvar fornecedor', 'error'); }
   });
 }
 
@@ -2647,7 +2502,7 @@ async function abrirModalCadastroCliente() {
   const codIbge = document.getElementById('codIbgeCidadeCliente');
   if (codIbge) codIbge.value = '';
 
-  await _popularSelectCondicoesPagamento('condicaoPagamentoCliente');
+  selecionarCondicaoEm('condicaoPagamentoCliente')(null);
 
   document.getElementById('modalCadastroCliente').style.display = 'flex';
   aplicarMascarasCadastro();
@@ -2749,8 +2604,39 @@ async function cadastrarCliente(event) {
 
 async function abrirModalCadastroProduto() {
   document.getElementById('modalCadastroProduto').style.display = 'flex';
-  await carregarMarcasGrupos();
+  await Promise.all([carregarMarcasGrupos(), carregarUnidadesMedida()]);
   marcarModalComoLimpo('modalCadastroProduto');
+}
+
+// ─── UNIDADES DE MEDIDA ─────────────────────────────────────────────────────────
+// Produtos.undProd tem FK para unidades_medida: o select só pode oferecer siglas que
+// existem no banco (antes a lista era fixa no HTML e, com a tabela vazia, todo cadastro
+// falhava com "Referência inválida"). A lista padrão só é usada se a API não responder.
+const _UNIDADES_PADRAO = [
+  { sigla: 'UN', descricao: 'Unidade' }, { sigla: 'KG', descricao: 'Quilograma' },
+  { sigla: 'CX', descricao: 'Caixa' },   { sigla: 'LT', descricao: 'Litro' },
+  { sigla: 'MT', descricao: 'Metro' },   { sigla: 'PC', descricao: 'Peça' },
+];
+
+async function carregarUnidadesMedida() {
+  try {
+    const unidades = await fetchJson(`${API_BASE_URL}/api/unidades-medida`);
+    if (Array.isArray(unidades) && unidades.length) appState.unidadesMedida = unidades;
+  } catch (e) { console.error('Erro ao carregar unidades de medida:', e); }
+  const sel = document.getElementById('undProd');
+  if (sel) {
+    const atual = sel.value || 'UN';
+    sel.innerHTML = _opcoesUnidades().map(([sigla, desc]) => `<option value="${escapeHtml(sigla)}">${escapeHtml(desc)}</option>`).join('');
+    sel.value = _opcoesUnidades().some(([s]) => s === atual) ? atual : sel.options[0]?.value;
+  }
+}
+
+// Pares [sigla, rótulo]; garante que a unidade atual de um produto apareça mesmo se sumir da lista.
+function _opcoesUnidades(incluir) {
+  const lista = (appState.unidadesMedida && appState.unidadesMedida.length) ? appState.unidadesMedida : _UNIDADES_PADRAO;
+  const pares = lista.map((u) => [u.sigla, `${u.descricao} (${u.sigla})`]);
+  if (incluir && !pares.some(([s]) => s === incluir)) pares.unshift([incluir, incluir]);
+  return pares;
 }
 
 // ─── MARCAS E GRUPOS/CATEGORIAS ─────────────────────────────────────────────────
@@ -2988,8 +2874,17 @@ async function novoGrupoDoPicker() {
   await abrirModalCadastroGrupo();
 }
 
-function fecharModalCadastroProduto(force = false) {
-  return fecharModalFormulario('modalCadastroProduto', { force });
+async function fecharModalCadastroProduto(force = false) {
+  const fechado = await fecharModalFormulario('modalCadastroProduto', { force });
+  if (!fechado) return false;
+  const modal = document.getElementById('modalCadastroProduto');
+  modal.style.zIndex = '';
+  // Aberto pelo popup de produto da compra e cancelado: volta para o popup.
+  if (_aposCadastrarProduto) {
+    _aposCadastrarProduto = null;
+    if (_produtoPickerItem?.isConnected) abrirBuscaProduto(_produtoPickerItem);
+  }
+  return true;
 }
 function _atualizarResumoProdutos() {
   const lista  = appState.produtos || [];
@@ -3007,16 +2902,124 @@ function _atualizarResumoProdutos() {
 
 // ─── MODAIS — FORNECEDOR ───────────────────────────────────────────────────────
 
-async function abrirModalCadastroFornecedor() {
+// Sem `fornecedor` abre o cadastro; com ele, o mesmo formulário em modo edição (mesma ordem
+// de campos nos dois casos).
+async function abrirModalCadastroFornecedor(fornecedor = null) {
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
+  const form = document.getElementById('formFornecedor');
+  form?.reset();
+  const f = fornecedor || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
 
-  document.getElementById('cidadeFornecedor').value = '';
-  document.getElementById('cidadeFornecedor_nome').value = '';
-  document.getElementById('estadoFornecedor').value = '';
+  set('idFornecedorEdicao', f.id_fornecedor || '');
+  set('tipoFornecedor', f.tipo || 'JURIDICA');
+  set('nomeFornecedor', f.fornecedor);
+  set('fantasiaFornecedor', f.nome_fantasia);
+  set('enderFornecedor', f.logradouro);
+  set('numeroFornecedor', f.numero);
+  set('complFornecedor', f.complemento);
+  set('bairroFornecedor', f.bairro);
+  set('cepFornecedor', f.cep ? formatarCEP(f.cep) : '');
+  const cidade = f.id_cidade ? (appState.cidades || []).find((c) => String(c.id_cidade) === String(f.id_cidade)) : null;
+  set('cidadeFornecedor', f.id_cidade || '');
+  set('cidadeFornecedor_nome', cidade?.cidade || f.cidade || '');
+  set('estadoFornecedor', cidade ? getEstadoUf(cidade.id_estado) : (f.uf || ''));
+  set('telefoneFornecedor', f.telefone ? formatarTelefone(f.telefone) : '');
+  set('emailFornecedor', f.email);
+  set('cnpjFornecedor', f.cpf_cnpj ? formatarCpfCnpj(f.cpf_cnpj) : '');
+  set('ieFornecedor', f.registro_geral);
+  set('condPagtoFornecedor', f.id_condicao_pagamento || '');
+  set('condPagtoFornecedor_nome', f.id_condicao_pagamento ? (f.condicao_pagamento || `Condição #${f.id_condicao_pagamento}`) : '');
+  set('statusFornecedor', f.status || 'ATIVO');
+
+  const edicao = Boolean(f.id_fornecedor);
+  document.getElementById('tituloModalFornecedor').textContent = edicao ? `Editar Fornecedor — ${f.fornecedor}` : 'Cadastro de Fornecedores';
+  document.getElementById('btnSalvarFornecedor').textContent = edicao ? 'Salvar Alterações' : 'Cadastrar Fornecedor';
+  document.getElementById('campoStatusFornecedor').style.display = edicao ? '' : 'none';
 
   document.getElementById('modalCadastroFornecedor').style.display = 'flex';
   aplicarMascarasCadastro();
+  ajustarTipoFornecedor();
   marcarModalComoLimpo('modalCadastroFornecedor');
+}
+
+// Callback do popup para um campo de condição de pagamento (hidden `idBase` + texto `idBase_nome`).
+// Usado em todos os cadastros: Cliente (novo/editar) e Fornecedor.
+function selecionarCondicaoEm(idBase) {
+  return (c) => {
+    const id = document.getElementById(idBase), nome = document.getElementById(`${idBase}_nome`);
+    if (id) id.value = c ? c.id_condicao_pagamento : '';
+    if (nome) nome.value = c ? c.condicao_pagamento : '';
+  };
+}
+
+// HTML do campo com lupa, para formulários montados por JS (popups de Editar).
+function campoCondicaoPagamentoEdit(idBase, idAtual) {
+  const atual = idAtual ? (appState.condicoesPagamento || []).find((c) => String(c.id_condicao_pagamento) === String(idAtual)) : null;
+  const abrir = `abrirBuscaCondicaoPagamento(selecionarCondicaoEm('${idBase}'))`;
+  return `<div class="field"><label>Condição de Pagamento</label>
+    <div class="cf-lupa-group">
+      <input type="text" id="${idBase}_nome" value="${escapeHtml(atual?.condicao_pagamento || (idAtual ? `Condição #${idAtual}` : ''))}" placeholder="Selecionar condição..." readonly onclick="${abrir}" />
+      <input type="hidden" id="${idBase}" value="${idAtual || ''}" />
+      <button type="button" class="cf-lupa-btn" onclick="${abrir}" title="Buscar condição de pagamento">🔍</button>
+    </div></div>`;
+}
+
+// ─── POPUP: buscar condição de pagamento ───────────────────────────────────────
+let _condicaoPickerOnSelect = null;
+// Criar condição exige o mesmo acesso da API (POST /api/condicoes-pagamento).
+const podeCadastrarCondicao = () => ['ADMIN', 'SUPERVISOR', 'FINANCEIRO'].includes(currentUser?.perfil)
+  || (currentUser?.permissoesExtra || []).includes('financeiro:condicoesPagamento');
+
+async function abrirBuscaCondicaoPagamento(onSelect) {
+  _condicaoPickerOnSelect = onSelect;
+  try {
+    if (!appState.condicoesPagamento?.length) {
+      appState.condicoesPagamento = await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento`);
+    }
+  } catch (e) { showToast(`Erro ao carregar condições de pagamento: ${e.message}`, 'error'); }
+  document.getElementById('buscaCondicaoPickerInput').value = '';
+  renderizarListaBuscaCondicao('');
+  document.getElementById('btnNovaCondicaoPicker').style.display = podeCadastrarCondicao() ? '' : 'none';
+  document.getElementById('modalBuscaCondicaoPagamento').style.display = 'flex';
+  document.getElementById('buscaCondicaoPickerInput').focus();
+}
+function fecharModalBuscaCondicaoPagamento() {
+  document.getElementById('modalBuscaCondicaoPagamento').style.display = 'none';
+  _condicaoPickerOnSelect = null;
+}
+function renderizarListaBuscaCondicao(termo) {
+  const el = document.getElementById('listaBuscaCondicaoPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const lista = (appState.condicoesPagamento || []).filter((c) => !t || (c.condicao_pagamento || '').toLowerCase().includes(t));
+  el.innerHTML = lista.length ? lista.map((c) => {
+    const n = parseInt(c.quantidade_parcelas, 10) || 0;
+    return `<div class="lupa-picker-item" onclick="selecionarCondicaoPicker(${c.id_condicao_pagamento})">
+      <span class="lupa-picker-item-nome">${escapeHtml(c.condicao_pagamento)}</span>
+      <span class="lupa-picker-item-sub">${n ? `${n} parcela${n > 1 ? 's' : ''}` : '—'}</span>
+    </div>`;
+  }).join('') : `<div class="lupa-picker-empty">Nenhuma condição encontrada.${podeCadastrarCondicao() ? ' Use "+ Nova Condição" para cadastrar.' : ' Peça ao financeiro para cadastrá-la.'}</div>`;
+}
+
+// "+ Nova Condição" no popup: abre o cadastro completo (com parcelas) por cima do formulário
+// atual; ao salvar, a condição nova já é escolhida no campo que abriu o popup. Se o cadastro
+// for cancelado, volta para o popup de busca — mesmo fluxo de "+ Nova Cidade".
+let _aposCadastrarCondicao = null;
+
+async function novaCondicaoDoPicker() {
+  const destino = _condicaoPickerOnSelect;
+  document.getElementById('modalBuscaCondicaoPagamento').style.display = 'none';
+  _aposCadastrarCondicao = { destino };
+  await abrirModalCadastroCondicaoPagamento();
+  document.getElementById('modalCadastroCondicaoPagamento').style.zIndex = '10015';
+}
+function selecionarCondicaoPicker(id) {
+  const c = id == null ? null : (appState.condicoesPagamento || []).find((x) => String(x.id_condicao_pagamento) === String(id));
+  if (id != null && !c) return;
+  const cb = _condicaoPickerOnSelect;
+  fecharModalBuscaCondicaoPagamento();
+  cb?.(c);
 }
 
 function fecharModalCadastroFornecedor(force = false) {
@@ -3060,7 +3063,7 @@ async function _popularSelectCondicoesPagamento(selectId) {
 }
 
 // Forma de pagamento só é obrigatória quando a venda é à vista (sem condição de
-// pagamento) — é o dado que permite lançar a venda automaticamente no caixa aberto.
+// pagamento) — é o que identifica como a venda à vista foi paga.
 async function _popularSelectFormaPagamentoVenda() {
   const el = document.getElementById('formaPagamentoVenda');
   if (!el) return;
@@ -3144,8 +3147,17 @@ async function abrirModalCadastroCondicaoPagamento() {
   marcarModalComoLimpo('modalCadastroCondicaoPagamento');
 }
 
-function fecharModalCadastroCondicaoPagamento(force = false) {
-  return fecharModalFormulario('modalCadastroCondicaoPagamento', { force });
+async function fecharModalCadastroCondicaoPagamento(force = false) {
+  const fechado = await fecharModalFormulario('modalCadastroCondicaoPagamento', { force });
+  if (!fechado) return false;
+  document.getElementById('modalCadastroCondicaoPagamento').style.zIndex = '';
+  // Aberto pelo popup e cancelado: volta para a busca, no mesmo campo.
+  if (_aposCadastrarCondicao) {
+    const { destino } = _aposCadastrarCondicao;
+    _aposCadastrarCondicao = null;
+    abrirBuscaCondicaoPagamento(destino);
+  }
+  return true;
 }
 
 async function editarCondicaoPagamento(id) {
@@ -3206,13 +3218,22 @@ function renderizarParcelasCondicaoPagamento() {
 
 function adicionarParcelaCondicaoPagamento() {
   const somaAtual = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
-  const restante = Math.max(0, 100 - somaAtual);
+  const restante = Math.round(Math.max(0, 100 - somaAtual) * 100) / 100;
   _condPagParcelasState.push({
     numero_parcela: _condPagParcelasState.length + 1,
     dias_vencimento: 30 * _condPagParcelasState.length,
-    percentual: restante || 0,
+    percentual: restante,
     id_forma_pagamento: appState.formasPagamento?.[0]?.id_forma_pagamento || '',
   });
+  // Soma já em 100%: em vez de criar uma parcela de 0% (que o servidor recusa), divide
+  // igualmente entre todas — a última absorve o arredondamento (ex.: 33,33 / 33,33 / 33,34).
+  if (restante <= 0) {
+    const n = _condPagParcelasState.length;
+    const base = Math.floor((100 / n) * 100) / 100;
+    _condPagParcelasState.forEach((p, i) => {
+      p.percentual = i === n - 1 ? Math.round((100 - base * (n - 1)) * 100) / 100 : base;
+    });
+  }
   renderizarParcelasCondicaoPagamento();
 }
 
@@ -3241,6 +3262,8 @@ async function salvarCondicaoPagamento(event) {
   }
   const soma = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
   if (Math.abs(soma - 100) > 0.05) { showToast(`A soma dos percentuais precisa ser 100% (está em ${soma.toFixed(2)}%)`, 'error'); return; }
+  const semPercentual = _condPagParcelasState.findIndex((p) => !(parseFloat(p.percentual) > 0));
+  if (semPercentual >= 0) { showToast(`A parcela ${semPercentual + 1} precisa de um percentual maior que 0`, 'error'); return; }
 
   const dados = {
     condicao_pagamento: nome,
@@ -3255,17 +3278,25 @@ async function salvarCondicaoPagamento(event) {
     })),
   };
 
+  let idCriada = null;
   await withLoading(event, async () => {
     try {
       if (id) {
         await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento/${id}`, { method: 'PUT', body: JSON.stringify(dados) });
         showToast('Condição de pagamento atualizada!');
       } else {
-        await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento`, { method: 'POST', body: JSON.stringify(dados) });
+        const criada = await fetchJson(`${API_BASE_URL}/api/condicoes-pagamento`, { method: 'POST', body: JSON.stringify(dados) });
         showToast('Condição de pagamento cadastrada com sucesso!');
+        idCriada = criada.id_condicao_pagamento;
       }
+      const retorno = _aposCadastrarCondicao;
+      _aposCadastrarCondicao = null;
       fecharModalCadastroCondicaoPagamento(true);
       await carregarCondicoesPagamento();
+      if (retorno?.destino && idCriada) {
+        const nova = (appState.condicoesPagamento || []).find((c) => String(c.id_condicao_pagamento) === String(idCriada));
+        retorno.destino(nova || { id_condicao_pagamento: idCriada, condicao_pagamento: dados.condicao_pagamento });
+      }
     } catch (err) { showToast(err.message || 'Erro ao salvar condição de pagamento', 'error'); }
   });
 }
@@ -3336,8 +3367,67 @@ function abrirModalAjusteEstoque() {
     (appState.produtos || []).map((p) =>
       `<option value="${p.id_produto}">${escapeHtml(p.produto)} (${parseFloat(p.saldo_atual||0)} un.)</option>`
     ).join('');
+  // Entrada manual (inventário) só aparece para gestor — a API também recusa para os demais.
+  const tipo = document.getElementById('ajusteTipoMovimento');
+  const optEntrada = tipo.querySelector('option[value="ENTRADA"]');
+  optEntrada.hidden = optEntrada.disabled = !ehGestor();
+  tipo.value = 'SAIDA';
+  document.getElementById('ajusteMotivo').value = '';
+  document.getElementById('ajusteObservacao').value = '';
+  document.getElementById('ajusteQuantidade').value = '';
+  _ajustarMotivosAjuste();
+  _previaAjusteEstoque();
   document.getElementById('modalAjusteEstoque').style.display = 'flex';
   marcarModalComoLimpo('modalAjusteEstoque');
+}
+
+// Mesmo limite do backend (AJUSTE_SAIDA_MAX_PERCENTUAL): só para avisar antes — quem decide é a API.
+const _AJUSTE_SAIDA_MAX_PERCENTUAL = 20;
+
+// Mostra o impacto do ajuste antes de confirmar: saldo atual → saldo após, valor ao custo médio
+// e se a operação está fora da alçada do usuário.
+function _previaAjusteEstoque() {
+  const box = document.getElementById('ajustePrevia');
+  const p = (appState.produtos || []).find((x) => String(x.id_produto) === document.getElementById('ajusteProduto').value);
+  const qtd = parseFloat(document.getElementById('ajusteQuantidade').value || '0');
+  if (!p || !(qtd > 0)) {
+    box.style.display = 'none';
+    const btn = document.querySelector('#modalAjusteEstoque button[type="submit"]');
+    if (btn) { btn.disabled = false; btn.title = ''; }
+    return null;
+  }
+  const saida = document.getElementById('ajusteTipoMovimento').value === 'SAIDA';
+  const saldo = parseFloat(p.saldo_atual || 0);
+  const apos = saida ? saldo - qtd : saldo + qtd;
+  const valor = qtd * parseFloat(p.custo_medio || 0);
+  const pct = saldo > 0 ? (qtd / saldo) * 100 : 100;
+  const alertas = [];
+  let bloqueio = null; // motivo que impede o envio (o backend recusaria de qualquer forma)
+  if (saida && apos < 0) bloqueio = 'Quantidade maior que o saldo — o ajuste será recusado.';
+  else if (saida && apos === 0 && !ehGestor()) bloqueio = 'Zerar o estoque exige um supervisor.';
+  else if (saida && !ehGestor() && pct > _AJUSTE_SAIDA_MAX_PERCENTUAL)
+    bloqueio = `${pct.toFixed(1)}% do saldo: acima do seu limite de ${_AJUSTE_SAIDA_MAX_PERCENTUAL}% — solicite a um supervisor.`;
+  if (bloqueio) alertas.push(`⛔ ${bloqueio}`);
+  else if (saida && apos === 0) alertas.push('⚠️ Este ajuste ZERA o estoque — detalhe o motivo na observação.');
+  box.style.display = '';
+  box.style.borderColor = alertas.length ? 'var(--danger)' : 'var(--border)';
+  box.innerHTML = `Saldo atual: <strong>${saldo}</strong> → após o ajuste: <strong style="color:var(--${saida ? 'danger' : 'success'})">${apos}</strong>
+    · ${saida ? 'Perda' : 'Acréscimo'} estimada: <strong>${formatCurrency(valor)}</strong> (custo médio)
+    ${alertas.map((a) => `<div style="margin-top:6px;color:var(--danger)">${a}</div>`).join('')}`;
+  const btn = document.querySelector('#modalAjusteEstoque button[type="submit"]');
+  if (btn) { btn.disabled = Boolean(bloqueio); btn.title = bloqueio || ''; }
+  return { saldo, apos, valor, saida, bloqueio };
+}
+
+// Entrada só combina com "Acerto de inventário"; "Outro" exige observação.
+function _ajustarMotivosAjuste() {
+  const entrada = document.getElementById('ajusteTipoMovimento').value === 'ENTRADA';
+  const motivo = document.getElementById('ajusteMotivo');
+  Array.from(motivo.options).forEach((o) => { if (o.value) o.disabled = entrada && o.value !== 'INVENTARIO'; });
+  if (entrada) motivo.value = 'INVENTARIO';
+  const outro = motivo.value === 'OUTRO';
+  document.getElementById('lblAjusteObservacao').innerHTML = `Observação:${outro ? ' <span class="cf-req">*</span>' : ''}`;
+  document.getElementById('ajusteObservacao').required = outro;
 }
 function fecharModalAjusteEstoque(force = false) {
   return fecharModalFormulario('modalAjusteEstoque', { force });
@@ -3362,14 +3452,23 @@ async function cadastrarAjusteEstoque(event) {
   const id_produto     = parseInt(document.getElementById('ajusteProduto').value || '0');
   const tipo_movimento = document.getElementById('ajusteTipoMovimento').value;
   const quantidade     = parseFloat(document.getElementById('ajusteQuantidade').value || '0');
-  const custo_unitario = parseFloat(document.getElementById('ajusteCusto').value || '0') || null;
+  const motivo         = document.getElementById('ajusteMotivo').value;
+  const observacao     = document.getElementById('ajusteObservacao').value.trim() || null;
   if (!id_produto) { showToast('Selecione um produto', 'error'); return; }
   if (!quantidade || quantidade <= 0) { showToast('Quantidade deve ser maior que zero', 'error'); return; }
+  if (!motivo) { showToast('Selecione o motivo do ajuste', 'error'); return; }
+  if (motivo === 'OUTRO' && !observacao) { showToast('Descreva o motivo na observação', 'error'); return; }
+  const previa = _previaAjusteEstoque();
+  if (previa?.bloqueio) { showToast(previa.bloqueio, 'error'); return; }
+  if (previa?.saida && previa.apos === 0) {
+    if (!observacao || observacao.length < 5) { showToast('Para zerar o estoque, detalhe o motivo na observação', 'error'); return; }
+    if (!(await confirmarAcao(`Este ajuste ZERA o estoque do produto (perda estimada de ${formatCurrency(previa.valor)}). Confirmar?`, 'Zerar Estoque'))) return;
+  }
   await withLoading(event, async () => {
     try {
       await fetchJson(`${API_BASE_URL}/api/estoque/ajuste`, {
         method: 'POST',
-        body: JSON.stringify({ id_produto, quantidade, tipo_movimento, custo_unitario }),
+        body: JSON.stringify({ id_produto, quantidade, tipo_movimento, motivo, observacao }),
       });
       showToast('Ajuste de estoque registrado!');
       fecharModalAjusteEstoque(true);
@@ -3960,7 +4059,8 @@ function renderizarSalesHistory() {
       <td><span class="status ${statusCls}" style="font-size:.75rem;padding:.2rem .5rem">${escapeHtml(v.status||'—')}</span></td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         <button class="btn-icon" onclick="mostrarDetalheVenda(${v.id_venda})" title="Ver itens">👁 Ver</button>
-        ${v.status !== 'CANCELADA' ? `<button class="btn-icon btn-danger-icon" onclick="cancelarVenda(${v.id_venda})" title="Cancelar venda">✕ Cancelar</button>` : ''}
+        ${v.status !== 'CANCELADA' && _podeDevolver() ? `<button class="btn-icon" onclick="abrirDevolucaoVenda(${v.id_venda})" title="Devolução de itens">↩ Devolver</button>` : ''}
+        ${v.status !== 'CANCELADA' && v.status !== 'ENTREGUE' ? `<button class="btn-icon btn-danger-icon" onclick="cancelarVenda(${v.id_venda})" title="Cancelar venda">✕ Cancelar</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -3973,15 +4073,62 @@ function renderizarSalesHistory() {
 }
 
 async function cancelarVenda(id_venda) {
-  if (!(await confirmarAcao(`Cancelar a venda #${id_venda}? O estoque dos itens será estornado e as parcelas em aberto serão canceladas.`, 'Cancelar Venda'))) return;
+  const motivo = await pedirMotivo(
+    `O estoque dos itens da venda #${id_venda} será estornado e as parcelas em aberto serão canceladas.`, 'Cancelar Venda');
+  if (!motivo) return;
   try {
-    const resultado = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/cancelar`, { method: 'POST' });
+    const resultado = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) });
     showToast('Venda cancelada — estoque e parcelas estornados');
-    if (resultado.aviso_caixa) showToast(resultado.aviso_caixa, 'warning');
+    if (resultado.aviso) showToast(resultado.aviso, 'warning');
     await carregarVendas();
     renderizarSalesHistory();
     await carregarProdutos();
   } catch (err) { showToast(err.message || 'Erro ao cancelar venda', 'error'); }
+}
+
+const _podeDevolver = () => ['ADMIN', 'SUPERVISOR', 'FINANCEIRO'].includes(currentUser?.perfil);
+
+// Devolução (total ou parcial): o estoque volta pelo custo da venda e o valor é abatido das
+// parcelas em aberto; o que o cliente já pagou além disso aparece como reembolso.
+async function abrirDevolucaoVenda(id_venda) {
+  let venda;
+  try { venda = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}`); } catch (e) { showToast(e.message, 'error'); return; }
+  const itens = (venda.itens || []).map((i) => ({ ...i, disponivel: parseFloat(i.quantidade) - parseFloat(i.quantidade_devolvida || 0) }));
+  if (!itens.some((i) => i.disponivel > 0)) { showToast('Todos os itens desta venda já foram devolvidos', 'warning'); return; }
+  const html = `
+    <p style="margin:0 0 12px;color:var(--muted)">Informe quanto de cada item voltou. O valor é abatido das parcelas em aberto
+      (da última para a primeira); se o cliente já pagou, a diferença deve ser devolvida a ele. O frete não é devolvido.</p>
+    <table class="history-table" style="width:100%"><thead><tr><th>Produto</th><th>Vendido</th><th>Já devolvido</th><th>Devolver</th></tr></thead>
+      <tbody>${itens.map((i) => `<tr>
+        <td>${escapeHtml(i.produto || String(i.id_produto))}</td>
+        <td>${escapeHtml(String(parseFloat(i.quantidade)))}</td>
+        <td>${escapeHtml(String(parseFloat(i.quantidade_devolvida || 0)))}</td>
+        <td><input type="number" min="0" step="any" max="${i.disponivel}" value="0" data-num-item="${i.num_item}" style="width:90px" ${i.disponivel > 0 ? '' : 'disabled'}></td>
+      </tr>`).join('')}</tbody></table>
+    <div class="form-group" style="margin-top:12px"><label for="devMotivo">Motivo</label>
+      <textarea id="devMotivo" rows="2" maxlength="255" style="width:100%" placeholder="Ex.: produto com defeito (mínimo 5 caracteres)"></textarea></div>`;
+  const corpo = await abrirFormulario({
+    titulo: `Devolução — Venda #${id_venda}`, html, textoConfirmar: 'Registrar devolução',
+    coletar: () => {
+      const escolhidos = [...document.querySelectorAll('#modalFormularioCorpo [data-num-item]')]
+        .map((el) => ({ num_item: Number(el.dataset.numItem), quantidade: parseFloat(el.value || 0), max: parseFloat(el.max) }))
+        .filter((x) => x.quantidade > 0);
+      if (!escolhidos.length) { showToast('Informe a quantidade devolvida de ao menos um item', 'warning'); return null; }
+      const excesso = escolhidos.find((x) => x.quantidade > x.max + 1e-9);
+      if (excesso) { showToast(`Item ${excesso.num_item}: no máximo ${excesso.max}`, 'warning'); return null; }
+      const motivo = document.getElementById('devMotivo').value.trim();
+      if (motivo.length < 5) { showToast('Descreva o motivo (mínimo 5 caracteres)', 'warning'); return null; }
+      return { itens: escolhidos.map(({ num_item, quantidade }) => ({ num_item, quantidade })), motivo };
+    },
+  });
+  if (!corpo) return;
+  try {
+    const r = await fetchJson(`${API_BASE_URL}/api/vendas/${id_venda}/devolucao`, { method: 'POST', body: JSON.stringify(corpo) });
+    showToast(r.mensagem, r.valor_reembolso > 0 ? 'warning' : 'success');
+    await carregarVendas();
+    renderizarSalesHistory();
+    await carregarProdutos();
+  } catch (e) { showToast(e.message || 'Erro ao registrar a devolução', 'error'); }
 }
 
 async function salvarVenda(event) {
@@ -4029,7 +4176,6 @@ async function salvarVenda(event) {
       });
       const nfeInfo = resultado.numero_nfe ? ` NF-e nº ${resultado.numero_nfe} emitida.` : '';
       showToast(`Venda #${resultado.id_venda} registrada! ${itens.length} item(s).${nfeInfo}`);
-      if (resultado.aviso_caixa) showToast(resultado.aviso_caixa, 'warning');
       fecharModalNovaVenda(true);
       const [resumo] = await Promise.all([
         fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).catch(() => null),
@@ -4074,7 +4220,7 @@ async function mostrarDetalheVenda(id_venda) {
             const total = (parseFloat(i.quantidade||0) * parseFloat(i.preco_unitario_aplicado||0)) - parseFloat(i.valor_desconto||0);
             return `<tr>
               <td>${escapeHtml(i.produto||String(i.id_produto))}</td>
-              <td>${escapeHtml(String(i.quantidade))}</td>
+              <td>${escapeHtml(String(parseFloat(i.quantidade)))}${parseFloat(i.quantidade_devolvida || 0) > 0 ? ` <small style="color:var(--warning)">(devolvido ${parseFloat(i.quantidade_devolvida)})</small>` : ''}</td>
               <td>${formatCurrency(i.preco_unitario_aplicado)}</td>
               <td>${formatCurrency(i.valor_desconto)}</td>
               <td><strong>${formatCurrency(total)}</strong></td>
@@ -4109,7 +4255,7 @@ async function mostrarMovimentosEstoque(id_produto) {
       <div style="padding:0 4px 4px">
         <table class="history-table" style="width:100%;font-size:.85rem">
           <thead>
-            <tr><th>Data</th><th>Tipo</th><th>Origem</th><th>Quantidade</th><th>Custo Unit.</th></tr>
+            <tr><th>Data</th><th>Tipo</th><th>Origem</th><th>Quantidade</th><th>Saldo após</th><th>Custo Unit.</th><th>Motivo</th><th>Usuário</th></tr>
           </thead>
           <tbody>
             ${movs.map((m) => {
@@ -4120,7 +4266,10 @@ async function mostrarMovimentosEstoque(id_produto) {
                 <td><span class="status ${cls}" style="font-size:.72rem;padding:.15rem .45rem">${escapeHtml(m.tipo_movimento)}</span></td>
                 <td>${escapeHtml(m.origem || '—')}</td>
                 <td style="font-weight:600;color:var(--${cls === 'danger' ? 'danger' : 'success'})">${qty}${escapeHtml(String(m.quantidade))}</td>
+                <td>${m.saldo_apos != null ? escapeHtml(String(parseFloat(m.saldo_apos))) : '—'}</td>
                 <td>${m.custo_unitario ? formatCurrency(m.custo_unitario) : '—'}</td>
+                <td>${m.motivo ? escapeHtml(m.motivo + (m.observacao ? ` — ${m.observacao}` : '')) : (m.id_compra ? `Compra #${m.id_compra}` : m.id_venda ? `Venda #${m.id_venda}` : '—')}</td>
+                <td>${escapeHtml(m.usuario || '—')}</td>
               </tr>`;
             }).join('')}
           </tbody>
@@ -4212,9 +4361,9 @@ function editarProduto(id_produto) {
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div style="grid-column:1/-1">${campoEdit('Descrição', 'ep_descProd', p.produto, 'text', 'required')}</div>
-      ${selectEdit('Unidade', 'ep_undProd', [['UN','Unidade'],['KG','Quilograma'],['CX','Caixa'],['LT','Litro'],['MT','Metro'],['PC','Peça']], p.unidade, true)}
-      ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number', 'required')}
-      ${campoEdit('Preço de Custo', 'ep_custoMedio', p.custo_medio, 'number')}
+      ${selectEdit('Unidade', 'ep_undProd', _opcoesUnidades(p.unidade), p.unidade, true)}
+      ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number', 'min="0" step="0.01"')}
+      ${campoEdit('Custo Médio (calculado pelas compras)', 'ep_custoMedio', p.custo_medio, 'number', 'readonly disabled')}
       ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number', 'required')}
       ${campoEdit('Estoque Atual', 'ep_saldoAtual', p.saldo_atual, 'number', 'readonly disabled')}
       ${campoEdit('Cód. de Barras', 'ep_codBarras', p.codigo_barras||'')}
@@ -4226,7 +4375,6 @@ function editarProduto(id_produto) {
       produto:        document.getElementById('ep_descProd').value,
       unidade:        document.getElementById('ep_undProd').value,
       preco_venda:    parseFloat(document.getElementById('ep_precoVenda').value||0),
-      custo_medio:    parseFloat(document.getElementById('ep_custoMedio').value||0),
       estoque_minimo: parseFloat(document.getElementById('ep_estoqueMin').value||0),
       codigo_barras:  document.getElementById('ep_codBarras').value || null,
       status:         document.getElementById('ep_status').value,
@@ -4241,52 +4389,21 @@ function editarProduto(id_produto) {
   });
 }
 
+// Edição usa o mesmo formulário do cadastro (mesma ordem e validações). Busca o registro
+// atualizado na API para não editar sobre dados desatualizados da listagem.
 async function editarFornecedor(id_fornecedor) {
-  const f = appState.fornecedores.find((x) => x.id_fornecedor === id_fornecedor);
-  if (!f) return;
-  await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
-  const cidadeAtual = f.id_cidade ? (appState.cidades || []).find((x) => String(x.id_cidade) === String(f.id_cidade)) : null;
-  const campos = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div class="field" style="grid-column:1/-1"><label>Razão Social / Nome <span class="cf-req">*</span></label>
-        <input type="text" id="ef_razao" value="${escapeHtml(f.fornecedor||'')}" required /></div>
-      ${campoEdit('Nome Fantasia', 'ef_fantasia', f.nome_fantasia||'')}
-      ${campoEdit('CNPJ / Documento', 'ef_cnpj', formatarCpfCnpj(f.cpf_cnpj), 'text', 'required')}
-      ${campoEdit('Telefone', 'ef_fone', formatarTelefone(f.telefone), 'text', 'required')}
-      ${campoEdit('E-mail', 'ef_email', f.email||'', 'email', 'required')}
-      ${campoEdit('Contato Responsável', 'ef_contato', f.contato_responsavel||'')}
-      ${campoEdit('Endereço', 'ef_ender', f.logradouro||'', 'text', 'required')}
-      ${campoEdit('Número', 'ef_numero', f.numero||'')}
-      ${campoEdit('Bairro', 'ef_bairro', f.bairro||'', 'text', 'required')}
-      ${campoEdit('CEP', 'ef_cep', formatarCEP(f.cep), 'text', 'required onblur="buscarCepGenerico(this.value,\'ef_\')"')}
-      ${campoLocalidadeEdit('ef_', cidadeAtual)}
-      ${selectEdit('Status', 'ef_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], f.status||'ATIVO')}
-    </div>`;
-  abrirModalEdicao(`Editar Fornecedor — ${f.fornecedor}`, campos, async () => {
-    const dados = {
-      fornecedor:          document.getElementById('ef_razao').value,
-      nome_fantasia:       document.getElementById('ef_fantasia').value || null,
-      cpf_cnpj:            somenteDigitos(document.getElementById('ef_cnpj').value, 14) || null,
-      telefone:            formatarTelefone(document.getElementById('ef_fone').value) || null,
-      email:               document.getElementById('ef_email').value || null,
-      contato_responsavel: document.getElementById('ef_contato').value || null,
-      logradouro:          document.getElementById('ef_ender').value || null,
-      numero:              document.getElementById('ef_numero').value || null,
-      bairro:              document.getElementById('ef_bairro').value || null,
-      cep:                 (document.getElementById('ef_cep').value || '').replace(/\D/g, '') || null,
-      id_cidade:           parseInt(document.getElementById('ef_cidade').value||'0') || null,
-      status:              document.getElementById('ef_status').value,
-    };
-    await fetchJson(`${API_BASE_URL}/api/fornecedores/${id_fornecedor}`, { method: 'PUT', body: JSON.stringify(dados) });
-    showToast('Fornecedor atualizado!');
-    await carregarFornecedores();
-  });
+  try {
+    const f = await fetchJson(`${API_BASE_URL}/api/fornecedores/${id_fornecedor}`);
+    await abrirModalCadastroFornecedor(f);
+  } catch (err) { showToast(err.message || 'Erro ao carregar fornecedor', 'error'); }
 }
 
 async function editarCliente(id_cliente) {
   const c = appState.clientes.find((x) => x.id_cliente === id_cliente);
   if (!c) return;
   await (appState.estados?.length ? Promise.resolve() : carregarAuxiliares());
+  // Nome da condição atual no campo com lupa.
+  if (c.id_condicao_pagamento && !appState.condicoesPagamento?.length) await carregarCondicoesPagamento();
   const cidadeAtual = c.id_cidade ? (appState.cidades || []).find((x) => String(x.id_cidade) === String(c.id_cidade)) : null;
   const campos = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -4307,8 +4424,7 @@ async function editarCliente(id_cliente) {
       ${campoEdit('Bairro', 'ec_bairro', c.bairro||'', 'text', 'required')}
       ${campoEdit('CEP', 'ec_cep', formatarCEP(c.cep), 'text', 'required onblur="buscarCepGenerico(this.value,\'ec_\')"')}
       ${campoLocalidadeEdit('ec_', cidadeAtual)}
-      <div class="field"><label>Condição de Pagamento</label>
-        <select id="ec_condicaoPagamento"><option value="">À vista</option></select></div>
+      ${campoCondicaoPagamentoEdit('ec_condicaoPagamento', c.id_condicao_pagamento)}
       ${selectEdit('Status', 'ec_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], c.status||'ATIVO')}
     </div>`;
   abrirModalEdicao(`Editar Cliente — ${c.cliente}`, campos, async () => {
@@ -4341,9 +4457,6 @@ async function editarCliente(id_cliente) {
     renderizarClientesHistory();
     renderizarSelectClientes();
   });
-  await _popularSelectCondicoesPagamento('ec_condicaoPagamento');
-  const selCond = document.getElementById('ec_condicaoPagamento');
-  if (selCond && c.id_condicao_pagamento) selCond.value = String(c.id_condicao_pagamento);
 }
 
 // ─── ITENS DA VENDA (multi-produto) ────────────────────────────────────────────
@@ -4653,6 +4766,7 @@ const MODULOS_EXTRA_INFO = [
   { grupo: 'Operações',  chave: 'operacoes:estoque',        label: 'Estoque',           icone: '📦' },
   { grupo: 'Operações',  chave: 'operacoes:orcamentos',     label: 'Orçamentos',        icone: '📝' },
   { grupo: 'Operações',  chave: 'operacoes:pedidosCompra',  label: 'Pedidos de Compra', icone: '🛒' },
+  { grupo: 'Operações',  chave: 'operacoes:compras',        label: 'Compras (Notas de Entrada)', icone: '🧾' },
   { grupo: 'Financeiro', chave: 'financeiro:contasPagar',   label: 'Contas a Pagar',    icone: '💳' },
   { grupo: 'Financeiro', chave: 'financeiro:contasReceber', label: 'Contas a Receber',  icone: '💰' },
   { grupo: 'Financeiro', chave: 'financeiro:condicoesPagamento', label: 'Condições de Pagamento', icone: '💳' },
@@ -4665,6 +4779,7 @@ function renderizarChecklistPermissoesExtra(selecionadas = []) {
   const opcoes = Object.entries(grupos).map(([grupo, itens]) => `
     <div class="pmx-group">
       <div class="pmx-group-title">${escapeHtml(grupo)}</div>
+      <div class="pmx-group-itens">
       ${itens.map((m) => `
         <label class="pmx-option">
           <input type="checkbox" class="perm-extra-checkbox" data-modulo="${m.chave}"
@@ -4673,68 +4788,82 @@ function renderizarChecklistPermissoesExtra(selecionadas = []) {
           <span class="pmx-option-icon">${m.icone}</span>
           ${escapeHtml(m.label)}
         </label>`).join('')}
+      </div>
     </div>`).join('');
   const qtd = selecionadas.length;
+  // O campo abre um POPUP centralizado (backdrop + painel). As caixas ficam dentro do próprio
+  // .pmx-select (no formulário), então coletarPermissoesExtra() e o aviso de dados não salvos
+  // continuam enxergando as seleções.
   return `
     <div class="pmx-select">
-      <button type="button" class="pmx-trigger" onclick="pmxToggle(this)">
-        <span class="pmx-trigger-label">Selecionar módulos</span>
+      <button type="button" class="pmx-trigger" onclick="pmxAbrir(this)">
+        <span class="pmx-trigger-label">${_pmxResumo(selecionadas)}</span>
         <span class="pmx-trigger-right">
           <span class="pmx-trigger-badge" style="${qtd ? '' : 'display:none'}">${qtd}</span>
           <svg class="pmx-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9"/>
+            <polyline points="9 6 15 12 9 18"/>
           </svg>
         </span>
       </button>
-      <div class="pmx-panel">
+      <div class="pmx-backdrop" onclick="pmxFechar(this)"></div>
+      <div class="pmx-panel" role="dialog" aria-modal="true" aria-label="Permissões extras">
         <div class="pmx-panel-header">
-          <span>Módulos disponíveis</span>
-          <a href="#" class="pmx-clear-link" onclick="_pmxLimpar(this);return false;">Limpar</a>
+          <div>
+            <div class="pmx-panel-title">Permissões extras</div>
+            <div class="pmx-panel-sub">Módulos liberados para este usuário além do que o perfil já permite.</div>
+          </div>
+          <button type="button" class="pmx-panel-close" onclick="pmxFechar(this)" title="Fechar">✕</button>
         </div>
-        ${opcoes}
+        <div class="pmx-panel-body">${opcoes}</div>
+        <div class="pmx-panel-footer">
+          <span class="pmx-panel-count"></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-secondary" onclick="_pmxLimpar(this)">Limpar</button>
+            <button type="button" class="btn btn-primary" onclick="pmxFechar(this)">Concluir</button>
+          </div>
+        </div>
       </div>
     </div>`;
 }
 
-function _pmxLimpar(link) {
-  const painel = link.closest('.pmx-panel');
-  if (!painel) return;
-  painel.querySelectorAll('.perm-extra-checkbox:checked').forEach((el) => { el.checked = false; });
-  _pmxAtualizarLabel(painel.closest('.pmx-select'));
+// Texto do campo fechado: nomes dos módulos escolhidos (ou o convite para selecionar).
+function _pmxResumo(chaves) {
+  if (!chaves.length) return 'Selecionar módulos';
+  const nomes = chaves.map((c) => MODULOS_EXTRA_INFO.find((m) => m.chave === c)?.label || c);
+  return escapeHtml(nomes.length <= 2 ? nomes.join(', ') : `${nomes.slice(0, 2).join(', ')} e mais ${nomes.length - 2}`);
 }
 
-function pmxToggle(btn) {
+function _pmxLimpar(el) {
+  const wrap = el.closest('.pmx-select');
+  if (!wrap) return;
+  wrap.querySelectorAll('.perm-extra-checkbox:checked').forEach((cb) => { cb.checked = false; });
+  _pmxAtualizarLabel(wrap);
+}
+
+function pmxAbrir(btn) {
   const wrap = btn.closest('.pmx-select');
   if (!wrap) return;
-  const painel = wrap.querySelector('.pmx-panel');
-  const estavaAberto = wrap.classList.contains('open');
   document.querySelectorAll('.pmx-select.open').forEach((el) => el.classList.remove('open'));
-  document.removeEventListener('click', _pmxFecharFora);
-  if (!estavaAberto) {
-    if (painel) {
-      const rect = btn.getBoundingClientRect();
-      painel.style.top   = (rect.bottom + 6) + 'px';
-      painel.style.left  = rect.left + 'px';
-      painel.style.width = rect.width + 'px';
-    }
-    wrap.classList.add('open');
-    setTimeout(() => document.addEventListener('click', _pmxFecharFora), 0);
-  }
+  _pmxAtualizarLabel(wrap);
+  wrap.classList.add('open');
+  setTimeout(() => wrap.querySelector('.perm-extra-checkbox')?.focus(), 50);
 }
 
-function _pmxFecharFora(e) {
-  if (e.target.closest('.pmx-select')) return;
-  document.querySelectorAll('.pmx-select.open').forEach((el) => el.classList.remove('open'));
-  document.removeEventListener('click', _pmxFecharFora);
+function pmxFechar(el) {
+  const wrap = el?.closest?.('.pmx-select');
+  (wrap ? [wrap] : document.querySelectorAll('.pmx-select.open')).forEach((w) => w.classList.remove('open'));
 }
 
 function _pmxAtualizarLabel(wrap) {
   if (!wrap) return;
+  const chaves = Array.from(wrap.querySelectorAll('.perm-extra-checkbox:checked')).map((cb) => cb.dataset.modulo);
+  const qtd = chaves.length;
   const badge = wrap.querySelector('.pmx-trigger-badge');
-  if (!badge) return;
-  const qtd = wrap.querySelectorAll('.perm-extra-checkbox:checked').length;
-  badge.textContent = qtd;
-  badge.style.display = qtd ? '' : 'none';
+  if (badge) { badge.textContent = qtd; badge.style.display = qtd ? '' : 'none'; }
+  const label = wrap.querySelector('.pmx-trigger-label');
+  if (label) label.innerHTML = _pmxResumo(chaves);
+  const contador = wrap.querySelector('.pmx-panel-count');
+  if (contador) contador.textContent = qtd ? `${qtd} módulo${qtd > 1 ? 's' : ''} selecionado${qtd > 1 ? 's' : ''}` : 'Nenhum módulo selecionado';
 }
 
 function coletarPermissoesExtra(containerSelector) {
@@ -4943,10 +5072,10 @@ function _ativarFiltroCr(idAtivo) {
 function atualizarResumoContasPagar(dados) {
   // Backend retorna: status (ABERTA/PAGA), valor, vencimento, data_pagamento
   const abertas = dados.filter((p) => p.status === 'ABERTA');
-  const totalAberto = abertas.reduce((s, p) => s + parseFloat(p.valor || 0), 0);
+  const totalAberto = abertas.reduce((s, p) => s + _saldoTitulo(p), 0);
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-  const vencidas = abertas.filter((p) => p.vencimento && new Date(p.vencimento) < hoje);
-  const totalVencido = vencidas.reduce((s, p) => s + parseFloat(p.valor || 0), 0);
+  const vencidas = abertas.filter((p) => p.vencimento && _dataLocal(p.vencimento) < hoje);
+  const totalVencido = vencidas.reduce((s, p) => s + _saldoTitulo(p), 0);
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   set('cpTotalAberto', formatCurrency(totalAberto));
   set('cpQtdAberto',   abertas.length);
@@ -4963,41 +5092,189 @@ function renderizarContasPagar(dados) {
   }
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   tbody.innerHTML = dados.map((p) => {
-    const venc = p.vencimento ? new Date(p.vencimento) : null;
+    const venc = p.vencimento ? _dataLocal(p.vencimento) : null;
     const vencida = venc && venc < hoje && p.status === 'ABERTA';
-    const statusCls = p.status === 'PAGA' ? 'success' : vencida ? 'danger' : 'warning';
+    const statusCls = p.status === 'PAGA' ? 'success' : p.status === 'CANCELADA' ? '' : vencida ? 'danger' : 'warning';
     return `<tr>
-      <td title="ID interno: ${p.id_nfe}">${escapeHtml(String(p.numero_nfe || p.id_nfe || ''))}</td>
+      <td title="Compra #${p.id_compra}${p.serie != null ? ` — NF série ${p.serie}` : ''}">${escapeHtml(String(p.numero_nfe || ''))}</td>
       <td>${escapeHtml(String(p.numero_parcela || 1))}</td>
       <td>${escapeHtml(p.fornecedor || '—')}</td>
       <td>${escapeHtml(p.forma_pagamento || '—')}</td>
-      <td>${formatCurrency(p.valor)}</td>
+      <td>${_celulaValorTitulo(p)}</td>
       <td>${formatDate(p.vencimento)}</td>
       <td>${formatDate(p.data_pagamento)}</td>
       <td><span class="status ${statusCls}" style="font-size:.75rem">${escapeHtml(p.status||'—')}</span></td>
-      <td style="white-space:nowrap">
-        ${p.status !== 'PAGA'
-          ? `<button class="btn btn-secondary" style="font-size:.75rem;padding:.25rem .6rem" onclick="pagarParcela(${p.id_nfe},${p.numero_parcela})">Pagar</button>`
-          : '—'}
-      </td>
+      <td style="white-space:nowrap">${_acoesTitulo('pagar', p.id_compra, p.numero_parcela, p.status, p.valor_baixado)}</td>
     </tr>`;
   }).join('');
 }
 
-async function pagarParcela(id_nfe, numero_parcela) {
-  if (!(await confirmarAcao('Marcar esta parcela como PAGA?', 'Confirmar Pagamento'))) return;
-  const hoje = new Date().toISOString().split('T')[0];
+// ─── AÇÕES DE TÍTULOS (pagar/receber) ─────────────────────────────────────────
+// Baixa: qualquer perfil financeiro. Estorno e cancelamento: só gestor e com motivo (a API
+// confere de novo e grava tudo na auditoria). Parcela cancelada não tem mais ação.
+const _TITULO = {
+  pagar:   { url: 'contas-pagar',   quitado: 'PAGA',     campoData: 'data_pagamento',   verbo: 'Pagar',   recarregar: () => carregarContasPagar() },
+  receber: { url: 'contas-receber', quitado: 'RECEBIDA', campoData: 'data_recebimento', verbo: 'Receber', recarregar: () => carregarContasReceber() },
+};
+
+function _acoesTitulo(tipo, idRef, parcela, status, valorBaixado = 0) {
+  const t = _TITULO[tipo];
+  const btn = (txt, acao, cor = '') =>
+    `<button class="btn btn-secondary" style="font-size:.75rem;padding:.25rem .6rem;${cor}" onclick="acaoTitulo('${tipo}',${idRef},${parcela},'${acao}')">${txt}</button>`;
+  const temBaixa = parseFloat(valorBaixado || 0) > 0;
+  const historico = temBaixa ? ' ' + btn('Baixas', 'historico') : '';
+  if (status === 'ABERTA')
+    return btn(t.verbo, 'baixar') + historico + (ehGestor() && !temBaixa ? ' ' + btn('Cancelar', 'cancelar', 'color:var(--danger)') : '');
+  if (status === t.quitado) return temBaixa ? btn('Baixas', 'historico') : '—';
+  return '—';
+}
+
+// Valor da parcela; se já teve pagamento parcial, mostra também o saldo.
+function _celulaValorTitulo(p) {
+  const baixado = parseFloat(p.valor_baixado || 0);
+  if (p.status !== 'ABERTA' || !(baixado > 0)) return formatCurrency(p.valor);
+  return `${formatCurrency(p.valor)}<br><small style="color:var(--warning)">saldo ${formatCurrency(parseFloat(p.valor) - baixado)}</small>`;
+}
+const _saldoTitulo = (p) => parseFloat(p.saldo ?? (parseFloat(p.valor || 0) - parseFloat(p.valor_baixado || 0)));
+
+// Formulário genérico (modalFormulario). `coletar` devolve o valor a resolver, ou null para
+// manter o modal aberto (ex.: validação falhou). Resolve null se o usuário voltar.
+function abrirFormulario({ titulo, html, textoConfirmar = 'Confirmar', aoAbrir, coletar, semConfirmar = false }) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('modalFormulario');
+    const sim = document.getElementById('modalFormularioSim');
+    const nao = document.getElementById('modalFormularioNao');
+    document.getElementById('modalFormularioTitulo').textContent = titulo;
+    document.getElementById('modalFormularioCorpo').innerHTML = html;
+    sim.textContent = textoConfirmar;
+    sim.style.display = semConfirmar ? 'none' : '';
+    nao.textContent = semConfirmar ? 'Fechar' : 'Voltar';
+    modal.style.display = 'flex';
+    const fechar = (v) => { modal.style.display = 'none'; sim.onclick = null; nao.onclick = null; resolve(v); };
+    sim.onclick = async () => { const v = await coletar(); if (v != null) fechar(v); };
+    nao.onclick = () => fechar(null);
+    if (aoAbrir) aoAbrir(fechar);
+  });
+}
+
+// Baixa (total ou parcial) com juros, multa e desconto sugeridos pela condição de pagamento.
+async function abrirBaixaTitulo(tipo, idRef, parcela) {
+  const t = _TITULO[tipo];
+  const base = `${API_BASE_URL}/api/${t.url}/${idRef}/${parcela}`;
+  let sim;
+  try { sim = await fetchJson(`${base}/encargos`); } catch (e) { showToast(e.message, 'error'); return; }
+  const campo = (id, rotulo, valor, extra = '') =>
+    `<div class="form-group"><label for="${id}">${rotulo}</label><input id="${id}" type="number" step="0.01" min="0" value="${valor}" ${extra}></div>`;
+  const html = `
+    <p style="margin:0 0 12px;color:var(--muted)">Saldo da parcela: <strong>${formatCurrency(sim.saldo)}</strong>.
+      Pode ${t.verbo === 'Pagar' ? 'pagar' : 'receber'} só uma parte — a parcela fica em aberto até o saldo zerar.</p>
+    <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      ${campo('bxValor', 'Valor a abater do saldo', sim.saldo.toFixed(2), `max="${sim.saldo}"`)}
+      <div class="form-group"><label for="bxData">Data</label><input id="bxData" type="date" value="${sim.data}" max="${_hojeLocalISO()}"></div>
+      ${campo('bxJuros', 'Juros', sim.juros.toFixed(2))}
+      ${campo('bxMulta', 'Multa', sim.multa.toFixed(2))}
+      ${campo('bxDesconto', 'Desconto', sim.desconto.toFixed(2))}
+      <div class="form-group"><label>Total ${t.verbo === 'Pagar' ? 'a pagar' : 'a receber'}</label>
+        <div id="bxTotal" style="font-size:1.2rem;font-weight:700;padding:.4rem 0"></div></div>
+    </div>
+    <p id="bxInfo" style="font-size:.8rem;color:var(--muted);margin:4px 0 0"></p>`;
+  const v = (id) => parseFloat(document.getElementById(id).value || 0) || 0;
+  const atualizarTotal = () => {
+    document.getElementById('bxTotal').textContent = formatCurrency(v('bxValor') + v('bxJuros') + v('bxMulta') - v('bxDesconto'));
+  };
+  const info = (s) => {
+    document.getElementById('bxInfo').textContent = s.dias_atraso > 0
+      ? `${s.dias_atraso} dia(s) de atraso: juros e multa da condição de pagamento. Reduzir exige supervisor.`
+      : (s.desconto > 0 ? 'Em dia: desconto da condição de pagamento. Desconto maior exige supervisor.' : 'Em dia, sem encargos.');
+  };
+  const recalcular = async () => {
+    try {
+      const s = await fetchJson(`${base}/encargos?valor=${v('bxValor')}&data=${document.getElementById('bxData').value}`);
+      document.getElementById('bxJuros').value = s.juros.toFixed(2);
+      document.getElementById('bxMulta').value = s.multa.toFixed(2);
+      document.getElementById('bxDesconto').value = s.desconto.toFixed(2);
+      info(s); atualizarTotal();
+    } catch (e) { /* mantém os valores digitados */ }
+  };
+  const corpo = await abrirFormulario({
+    titulo: `${t.verbo === 'Pagar' ? 'Pagamento' : 'Recebimento'} — parcela ${parcela}`,
+    html, textoConfirmar: 'Registrar baixa',
+    aoAbrir: () => {
+      info(sim); atualizarTotal();
+      document.getElementById('bxValor').addEventListener('change', recalcular);
+      document.getElementById('bxData').addEventListener('change', recalcular);
+      ['bxJuros', 'bxMulta', 'bxDesconto', 'bxValor'].forEach((id) => document.getElementById(id).addEventListener('input', atualizarTotal));
+    },
+    coletar: () => {
+      const valor = v('bxValor');
+      if (!(valor > 0) || valor > sim.saldo + 0.005) { showToast(`Informe um valor entre 0,01 e ${formatCurrency(sim.saldo)}`, 'warning'); return null; }
+      return { valor, data: document.getElementById('bxData').value, juros: v('bxJuros'), multa: v('bxMulta'), desconto: v('bxDesconto') };
+    },
+  });
+  if (!corpo) return;
   try {
-    await fetchJson(`${API_BASE_URL}/api/contas-pagar/${id_nfe}/${numero_parcela}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: 'PAGA', data_pagamento: hoje })
-    });
-    showToast('Parcela marcada como paga!');
-    await carregarContasPagar();
-    filtrarContasPagar('ABERTA');
-    // Atualiza dashboard
+    const r = await fetchJson(`${base}/baixas`, { method: 'POST', body: JSON.stringify(corpo) });
+    showToast(r.status === 'ABERTA' ? `Baixa parcial registrada — saldo ${formatCurrency(r.saldo)}` : 'Parcela quitada');
+    await t.recarregar();
+    fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).then((x) => { _resumoDashboard = x; renderizarDashboard(); }).catch(() => {});
+  } catch (e) { showToast(e.message || 'Erro ao registrar a baixa', 'error'); }
+}
+
+// Histórico de baixas da parcela, com estorno por baixa (gestor + motivo).
+async function abrirHistoricoBaixas(tipo, idRef, parcela) {
+  const t = _TITULO[tipo];
+  let baixas;
+  try { baixas = await fetchJson(`${API_BASE_URL}/api/${t.url}/${idRef}/${parcela}/baixas`); } catch (e) { showToast(e.message, 'error'); return; }
+  const linhas = baixas.map((b) => `<tr style="${b.estornada ? 'opacity:.55;text-decoration:line-through' : ''}">
+      <td>${formatDate(b.data_baixa)}</td>
+      <td>${formatCurrency(b.valor_principal)}</td>
+      <td>${formatCurrency(parseFloat(b.juros) + parseFloat(b.multa))}</td>
+      <td>${formatCurrency(b.desconto)}</td>
+      <td><strong>${formatCurrency(b.valor_pago)}</strong></td>
+      <td style="font-size:.75rem">${escapeHtml(b.usuario || '—')}</td>
+      <td>${b.estornada ? `<span title="${escapeHtml(b.motivo_estorno || '')}" style="font-size:.75rem">estornada</span>`
+        : ehGestor() ? `<button class="btn btn-secondary" style="font-size:.72rem;padding:.2rem .5rem" data-estornar="${b.id_baixa}">Estornar</button>` : ''}</td>
+    </tr>`).join('');
+  await abrirFormulario({
+    titulo: `Baixas — parcela ${parcela}`, semConfirmar: true, coletar: () => null,
+    html: `<table class="history-table" style="width:100%"><thead><tr><th>Data</th><th>Principal</th><th>Juros+multa</th><th>Desconto</th><th>Pago</th><th>Usuário</th><th></th></tr></thead>
+      <tbody>${linhas || '<tr><td colspan="7" class="empty">Nenhuma baixa</td></tr>'}</tbody></table>`,
+    aoAbrir: (fechar) => {
+      document.querySelectorAll('#modalFormularioCorpo [data-estornar]').forEach((el) => {
+        el.onclick = async () => {
+          const motivo = await pedirMotivo('A baixa é desfeita e o valor volta ao saldo da parcela (ex.: cheque devolvido, lançamento errado).', 'Estornar baixa');
+          if (!motivo) return;
+          try {
+            await fetchJson(`${API_BASE_URL}/api/${t.url}/baixas/${el.dataset.estornar}/estorno`, { method: 'POST', body: JSON.stringify({ motivo }) });
+            showToast('Baixa estornada');
+            fechar(null);
+            await t.recarregar();
+          } catch (e) { showToast(e.message, 'error'); }
+        };
+      });
+    },
+  });
+}
+
+async function acaoTitulo(tipo, idRef, parcela, acao) {
+  const t = _TITULO[tipo];
+  let body;
+  if (acao === 'baixar') return abrirBaixaTitulo(tipo, idRef, parcela);
+  if (acao === 'historico') return abrirHistoricoBaixas(tipo, idRef, parcela);
+  {
+    const motivo = await pedirMotivo(
+      acao === 'estornar' ? 'A parcela volta para ABERTA (ex.: cheque devolvido, baixa lançada por engano).'
+                          : 'A parcela deixa de ser cobrada. Esta ação não pode ser desfeita.',
+      acao === 'estornar' ? 'Estornar baixa' : 'Cancelar parcela');
+    if (!motivo) return;
+    body = { status: acao === 'estornar' ? 'ABERTA' : 'CANCELADA', motivo };
+  }
+  try {
+    await fetchJson(`${API_BASE_URL}/api/${t.url}/${idRef}/${parcela}`, { method: 'PUT', body: JSON.stringify(body) });
+    showToast(acao === 'baixar' ? 'Baixa registrada' : acao === 'estornar' ? 'Baixa estornada' : 'Parcela cancelada');
+    await t.recarregar();
     fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).then((r) => { _resumoDashboard = r; renderizarDashboard(); }).catch(() => {});
-  } catch (e) { showToast(e.message || 'Erro ao registrar pagamento', 'error'); }
+  } catch (e) { showToast(e.message || 'Erro ao atualizar a parcela', 'error'); }
 }
 
 // ─── CONTAS A RECEBER ──────────────────────────────────────────────────────────
@@ -5023,23 +5300,19 @@ function renderizarContasReceber(dados) {
   _atualizarResumoContasReceber(dados);
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   tbody.innerHTML = dados.map((p) => {
-    const venc = p.vencimento ? new Date(p.vencimento) : null;
+    const venc = p.vencimento ? _dataLocal(p.vencimento) : null;
     const vencida = venc && venc < hoje && p.status === 'ABERTA';
-    const statusCls = p.status === 'RECEBIDA' ? 'success' : vencida ? 'danger' : 'warning';
+    const statusCls = p.status === 'RECEBIDA' ? 'success' : p.status === 'CANCELADA' ? '' : vencida ? 'danger' : 'warning';
     return `<tr>
       <td>${escapeHtml(String(p.id_venda || ''))}</td>
       <td>${escapeHtml(p.cliente || '—')}</td>
       <td>${escapeHtml(String(p.numero_parcela || 1))}</td>
       <td>${escapeHtml(p.forma_pagamento || '—')}</td>
-      <td>${formatCurrency(p.valor)}</td>
+      <td>${_celulaValorTitulo(p)}</td>
       <td>${formatDate(p.vencimento)}</td>
       <td>${formatDate(p.data_recebimento)}</td>
       <td><span class="status ${statusCls}" style="font-size:.75rem">${escapeHtml(p.status||'—')}</span></td>
-      <td style="white-space:nowrap">
-        ${p.status !== 'RECEBIDA'
-          ? `<button class="btn btn-secondary" style="font-size:.75rem;padding:.25rem .6rem" onclick="receberParcela(${p.id_venda},${p.numero_parcela})">Receber</button>`
-          : '—'}
-      </td>
+      <td style="white-space:nowrap">${_acoesTitulo('receber', p.id_venda, p.numero_parcela, p.status, p.valor_baixado)}</td>
     </tr>`;
   }).join('');
 }
@@ -5047,27 +5320,12 @@ function renderizarContasReceber(dados) {
 function _atualizarResumoContasReceber(dados) {
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   const abertas  = dados.filter((p) => p.status === 'ABERTA');
-  const vencidas = abertas.filter((p) => p.vencimento && new Date(p.vencimento) < hoje);
-  const total    = abertas.reduce((s, p) => s + parseFloat(p.valor || 0), 0);
+  const vencidas = abertas.filter((p) => p.vencimento && _dataLocal(p.vencimento) < hoje);
+  const total    = abertas.reduce((s, p) => s + _saldoTitulo(p), 0);
   const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setEl('crQtdAberto',  abertas.length);
   setEl('crQtdVencidas', vencidas.length);
   setEl('crTotalAberto', formatCurrency(total));
-}
-
-async function receberParcela(id_venda, numero_parcela) {
-  if (!(await confirmarAcao('Marcar esta parcela como RECEBIDA?', 'Confirmar Recebimento'))) return;
-  const hoje = new Date().toISOString().split('T')[0];
-  try {
-    await fetchJson(`${API_BASE_URL}/api/contas-receber/${id_venda}/${numero_parcela}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: 'RECEBIDA', data_recebimento: hoje })
-    });
-    showToast('Parcela marcada como recebida!');
-    await carregarContasReceber();
-    filtrarContasReceber('ABERTA');
-    fetchJson(`${API_BASE_URL}/api/dashboard/resumo`).then((r) => { _resumoDashboard = r; renderizarDashboard(); }).catch(() => {});
-  } catch (e) { showToast(e.message || 'Erro ao registrar recebimento', 'error'); }
 }
 
 // ─── FILTROS CONTAS A PAGAR / RECEBER ─────────────────────────────────────────
@@ -5080,7 +5338,7 @@ function filtrarContasPagar(filtro) {
   const idMap = { TODAS:'cpFiltroTodas', ABERTA:'cpFiltroAbertas', VENCIDA:'cpFiltroVencidas', PAGA:'cpFiltroPagas' };
   _ativarFiltroCp(idMap[filtro] || 'cpFiltroTodas');
   const dados = filtro === 'TODAS' ? _dadosContasPagar
-    : filtro === 'VENCIDA' ? _dadosContasPagar.filter(p => p.status === 'ABERTA' && p.vencimento && new Date(p.vencimento) < hoje)
+    : filtro === 'VENCIDA' ? _dadosContasPagar.filter(p => p.status === 'ABERTA' && p.vencimento && _dataLocal(p.vencimento) < hoje)
     : _dadosContasPagar.filter(p => p.status === filtro);
   renderizarContasPagar(dados);
 }
@@ -5090,7 +5348,7 @@ function filtrarContasReceber(filtro) {
   const idMap = { TODAS:'crFiltroTodas', ABERTA:'crFiltroAbertas', VENCIDA:'crFiltroVencidas', RECEBIDA:'crFiltroRecebidas' };
   _ativarFiltroCr(idMap[filtro] || 'crFiltroTodas');
   const dados = filtro === 'TODAS' ? _dadosContasReceber
-    : filtro === 'VENCIDA' ? _dadosContasReceber.filter(p => p.status === 'ABERTA' && p.vencimento && new Date(p.vencimento) < hoje)
+    : filtro === 'VENCIDA' ? _dadosContasReceber.filter(p => p.status === 'ABERTA' && p.vencimento && _dataLocal(p.vencimento) < hoje)
     : _dadosContasReceber.filter(p => p.status === filtro);
   renderizarContasReceber(dados);
 }
@@ -5133,14 +5391,6 @@ const logsState       = { offset: 0, limit: 50, total: 0 };
 const atividadesState = { offset: 0, limit: 30, total: 0 };
 let _logDebounceTimer = null;
 function atualizarAbaLogs() { carregarAtividades(); }
-
-function abrirLogsTecnicosNovaGuia() {
-  window.open(kanekoResolveRoot('pages/logs-tecnico.html'), '_blank', 'noopener');
-}
-
-function abrirBancoDadosNovaGuia() {
-  window.open(kanekoResolveRoot('pages/banco-dados.html'), '_blank', 'noopener');
-}
 
 async function carregarAuditoria() {
   const tbody = document.getElementById('auditoriaBody');
@@ -5395,16 +5645,6 @@ function renderizarPaginacaoLogs() {
     <span style="font-size:.8rem;color:var(--text-muted);margin-left:4px">de ${totalPags} pág.</span>`;
 }
 
-async function limparLogs() {
-  if (!(await confirmarAcao('Apagar TODOS os logs permanentemente? Esta ação não pode ser desfeita.', 'Limpar Logs'))) return;
-  try {
-    await fetchJson(`${API_BASE_URL}/api/logs`, { method: 'DELETE' });
-    showToast('Logs apagados!');
-    logsState.offset = 0;
-    await carregarLogs();
-  } catch (e) { showToast(e.message || 'Erro ao limpar logs', 'error'); }
-}
-
 // ─── TOAST ─────────────────────────────────────────────────────────────────────
 
 function showToast(message, type = 'success') {
@@ -5434,6 +5674,33 @@ function confirmarAcao(mensagem, titulo = 'Confirmar') {
 function confirmarAcaoComSenha(mensagem, titulo = 'Confirmar') {
   return _confirmarModal(mensagem, titulo, true).then((r) => (r.ok ? r.senha : null));
 }
+
+// Pede uma justificativa obrigatória (estorno, cancelamento...) — o backend a grava na trilha
+// de auditoria. Resolve com o texto digitado, ou null se o usuário voltar.
+function pedirMotivo(mensagem, titulo = 'Informe o motivo') {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('modalMotivo');
+    const texto = document.getElementById('modalMotivoTexto');
+    const sim = document.getElementById('modalMotivoSim');
+    const nao = document.getElementById('modalMotivoNao');
+    document.getElementById('modalMotivoTitulo').textContent = titulo;
+    document.getElementById('modalMotivoMsg').textContent = mensagem;
+    texto.value = '';
+    modal.style.display = 'flex';
+    setTimeout(() => texto.focus(), 50);
+    const fechar = (valor) => { modal.style.display = 'none'; sim.onclick = null; nao.onclick = null; resolve(valor); };
+    sim.onclick = () => {
+      const v = texto.value.trim();
+      if (v.length < 5) { showToast('Descreva o motivo (mínimo 5 caracteres)', 'warning'); return; }
+      fechar(v);
+    };
+    nao.onclick = () => fechar(null);
+  });
+}
+
+// Mesmos perfis com alçada de gestão do backend (config/governanca.js). Só esconde/mostra
+// botões — quem decide de verdade é a API.
+const ehGestor = () => ['ADMIN', 'SUPERVISOR'].includes(currentUser?.perfil);
 
 function _confirmarModal(mensagem, titulo, pedirSenha) {
   return new Promise((resolve) => {
@@ -5752,8 +6019,8 @@ function renderizarMetas(metas) {
     const fmt = m.tipo === 'FATURAMENTO'
       ? (v) => 'R$ ' + parseFloat(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
       : (v) => parseFloat(v).toLocaleString('pt-BR');
-    const inicio = m.periodo_inicio ? new Date(m.periodo_inicio + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
-    const fim    = m.periodo_fim    ? new Date(m.periodo_fim    + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+    const inicio = formatDate(m.periodo_inicio);
+    const fim    = formatDate(m.periodo_fim);
     return `
       <div class="kpi-card ${atingida ? 'kpi-atingida' : ''}">
         <div class="kpi-header">
@@ -5850,7 +6117,7 @@ async function carregarTokens() {
       return;
     }
     tbody.innerHTML = tokens.map(t => {
-      const expira = t.expira_em ? new Date(t.expira_em + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+      const expira = formatDate(t.expira_em);
       const criado = t.criado_em ? new Date(t.criado_em).toLocaleDateString('pt-BR') : '—';
       const escopoCls = { LEITURA: 'success', ESCRITA: 'warning', TOTAL: 'danger' };
       return `<tr>
@@ -5869,6 +6136,16 @@ async function carregarTokens() {
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(e.message)}</td></tr>`;
   }
+}
+
+// Botão "Revogar" da lista chamava esta função, que não existia (ReferenceError no clique).
+async function revogarToken(id, nome) {
+  if (!(await confirmarAcao(`Revogar o token "${nome}"? Integrações que o usam deixarão de funcionar imediatamente.`, 'Revogar Token'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/tokens/${id}`, { method: 'DELETE' });
+    showToast('Token revogado');
+    carregarTokens();
+  } catch (e) { showToast(e.message || 'Erro ao revogar token', 'error'); }
 }
 
 function abrirModalGerarToken() {
@@ -5947,7 +6224,7 @@ function renderizarOrcamentos(data) {
   if (!data.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhum orçamento encontrado</td></tr>'; return; }
   const fmt = v => parseFloat(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   tbody.innerHTML = data.map(o => {
-    const val = o.validade ? new Date(o.validade + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+    const val = formatDate(o.validade);
     const cls = _STATUS_ORC_CLS[o.status] || '';
     const podeConverter = o.status === 'ABERTO' || o.status === 'APROVADO';
     return `<tr>
@@ -5959,8 +6236,8 @@ function renderizarOrcamentos(data) {
       <td><span class="status ${cls}" style="font-size:.72rem;padding:.15rem .5rem">${o.status}</span></td>
       <td style="white-space:nowrap;display:flex;gap:6px">
         ${podeConverter ? `<button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px"
-          data-id="${o.id_orcamento}" data-num="${o.numero}" data-cliente="${escapeHtml(o.cliente)}"
-          onclick="abrirConverterOrcamento(+this.dataset.id,+this.dataset.num,this.dataset.cliente)">Converter</button>` : ''}
+          data-id="${o.id_orcamento}" data-num="${o.numero}" data-cliente="${escapeHtml(o.cliente)}" data-vendedor="${o.id_funcionario || ''}"
+          onclick="abrirConverterOrcamento(+this.dataset.id,+this.dataset.num,this.dataset.cliente,this.dataset.vendedor)">Converter</button>` : ''}
         <button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px;color:var(--danger)" onclick="excluirOrcamento(${o.id_orcamento},${o.numero})">Excluir</button>
       </td>
     </tr>`;
@@ -6082,7 +6359,7 @@ async function salvarOrcamento(event) {
   } catch (e) { showToast(e.message, 'error'); }
 }
 
-function abrirConverterOrcamento(id, numero, cliente) {
+async function abrirConverterOrcamento(id, numero, cliente, idVendedor) {
   document.getElementById('orcIdConv').value = id;
   document.getElementById('orcNumConv').textContent = '#' + numero;
   document.getElementById('orcClienteConv').textContent = cliente;
@@ -6090,6 +6367,17 @@ function abrirConverterOrcamento(id, numero, cliente) {
   const sel = document.getElementById('orcCondicaoPag');
   const conds = appState.condicoesPagamento || [];
   sel.innerHTML = '<option value="">À vista</option>' + conds.map(c => `<option value="${c.id_condicao_pagamento}">${escapeHtml(c.condicao_pagamento)}</option>`).join('');
+  document.getElementById('orcFormaPagWrap').style.display = '';
+  // À vista exige forma de pagamento — antes a conversão não registrava como a venda foi paga.
+  if (!appState.formasPagamento?.length) { try { await carregarFormasPagamento(); } catch { /* lista fica vazia */ } }
+  document.getElementById('orcFormaPag').innerHTML = '<option value="">Selecione...</option>' +
+    (appState.formasPagamento || []).filter((f) => f.ativo !== false)
+      .map((f) => `<option value="${f.id_forma_pagamento}">${escapeHtml(f.forma_pagamento)}</option>`).join('');
+  // Orçamento sem vendedor: a venda precisa de um.
+  const wrapV = document.getElementById('orcVendedorConvWrap');
+  wrapV.style.display = idVendedor ? 'none' : '';
+  document.getElementById('orcVendedorConv').innerHTML = '<option value="">Selecione...</option>' +
+    (appState.funcionarios || []).map((f) => `<option value="${f.id_funcionario}">${escapeHtml(f.funcionario)}</option>`).join('');
   document.getElementById('modalConverterOrcamento').style.display = 'flex';
 }
 
@@ -6100,9 +6388,14 @@ function fecharModalConverterOrcamento() {
 async function confirmarConverterOrcamento() {
   const id = document.getElementById('orcIdConv').value;
   const id_condicao_pagamento = document.getElementById('orcCondicaoPag').value || null;
+  const id_forma_pagamento = id_condicao_pagamento ? null : (document.getElementById('orcFormaPag').value || null);
+  const precisaVendedor = document.getElementById('orcVendedorConvWrap').style.display !== 'none';
+  const id_funcionario = precisaVendedor ? (document.getElementById('orcVendedorConv').value || null) : null;
+  if (!id_condicao_pagamento && !id_forma_pagamento) { showToast('Venda à vista: selecione a forma de pagamento', 'warning'); return; }
+  if (precisaVendedor && !id_funcionario) { showToast('Selecione o vendedor', 'warning'); return; }
   try {
     const res = await fetchJson(`${API_BASE_URL}/api/orcamentos/${id}/converter`, {
-      method: 'POST', body: JSON.stringify({ id_condicao_pagamento }),
+      method: 'POST', body: JSON.stringify({ id_condicao_pagamento, id_forma_pagamento, id_funcionario }),
     });
     showToast(`Venda #${res.id_venda} criada!`);
     fecharModalConverterOrcamento();
@@ -6154,9 +6447,12 @@ function renderizarPedidosCompra(data) {
   if (!data.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum pedido encontrado</td></tr>'; return; }
   const fmt = v => parseFloat(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   tbody.innerHTML = data.map(p => {
-    const prev = p.data_prevista ? new Date(p.data_prevista + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+    const prev = formatDate(p.data_prevista); // API devolve "AAAA-MM-DD" (antes: ISO + 'T00:00:00' = Invalid Date)
     const cls = _STATUS_PC_CLS[p.status] || '';
-    const podeReceber = ['RASCUNHO','ENVIADO','PARCIAL'].includes(p.status);
+    // RASCUNHO precisa de aprovação de um gestor (ENVIADO) antes de receber.
+    const podeReceber = ['ENVIADO','PARCIAL'].includes(p.status);
+    const podeAprovar = p.status === 'RASCUNHO' && ehGestor();
+    const podeCancelar = ['RASCUNHO','ENVIADO'].includes(p.status);
     return `<tr>
       <td style="font-weight:700">#${p.numero}</td>
       <td>${escapeHtml(p.fornecedor)}</td>
@@ -6164,7 +6460,9 @@ function renderizarPedidosCompra(data) {
       <td>${fmt(p.valor_total)}</td>
       <td><span class="status ${cls}" style="font-size:.72rem;padding:.15rem .5rem">${p.status}</span></td>
       <td style="white-space:nowrap;display:flex;gap:6px">
+        ${podeAprovar ? `<button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px" onclick="aprovarPedidoCompra(${p.id_pedido},${p.numero})">Aprovar</button>` : ''}
         ${podeReceber ? `<button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px" onclick="abrirReceberPedido(${p.id_pedido})">Receber</button>` : ''}
+        ${podeCancelar ? `<button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px" onclick="cancelarPedidoCompra(${p.id_pedido},${p.numero})">Cancelar</button>` : ''}
         <button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px;color:var(--danger)" onclick="excluirPedidoCompra(${p.id_pedido},${p.numero})">Excluir</button>
       </td>
     </tr>`;
@@ -6286,6 +6584,12 @@ async function abrirReceberPedido(id) {
         </div>
       </div>`;
     }).join('');
+    document.getElementById('recNfeNumero').value = '';
+    document.getElementById('recNfeSerie').value = '1';
+    document.getElementById('recNfeModelo').value = '55';
+    const emissao = document.getElementById('recNfeEmissao');
+    emissao.value = _hojeLocalISO(); // AAAA-MM-DD local
+    emissao.max = emissao.value;
     document.getElementById('modalReceberPedido').style.display = 'flex';
   } catch (e) { showToast(e.message, 'error'); }
 }
@@ -6301,16 +6605,48 @@ async function confirmarRecebimento() {
     qtd_recebida: parseFloat(inp.value || 0),
   })).filter(r => r.qtd_recebida > 0);
   if (!recebimentos.length) { showToast('Informe ao menos uma quantidade', 'warning'); return; }
+  // Nota fiscal do fornecedor que acompanha a mercadoria — vira a NotasFiscalEletronica da compra.
+  const valor = (id) => document.getElementById(id).value.trim();
+  const nota = {
+    numNfe:         parseInt(valor('recNfeNumero'), 10),
+    serie:          parseInt(valor('recNfeSerie'), 10),
+    modelo:         valor('recNfeModelo') || '55',
+    dataEmissaoNfe: valor('recNfeEmissao'),
+  };
+  if (!nota.numNfe || Number.isNaN(nota.serie) || !nota.dataEmissaoNfe) {
+    showToast('Informe número, série e data de emissão da nota fiscal do fornecedor', 'warning'); return;
+  }
+  if (nota.dataEmissaoNfe > _hojeLocalISO()) { showToast('A data de emissão não pode estar no futuro', 'warning'); return; }
   try {
     const res = await fetchJson(`${API_BASE_URL}/api/pedidos-compra/${id}/receber`, {
-      method: 'POST', body: JSON.stringify({ recebimentos }),
+      method: 'POST', body: JSON.stringify({ recebimentos, nota }),
     });
-    showToast(res.id_nfe
-      ? `Recebimento concluído — NF-e de entrada gerada e Contas a Pagar lançadas`
+    showToast(res.id_compra
+      ? `Recebimento registrado (compra #${res.id_compra}, NF ${res.nota.numNfe}) — estoque e Contas a Pagar atualizados`
       : `Recebimento registrado — Status: ${res.status}`);
     fecharModalReceberPedido();
     carregarPedidosCompra();
-    if (res.id_nfe) carregarContasPagar();
+    if (res.id_compra) carregarContasPagar();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// Aprovação = RASCUNHO → ENVIADO, só gestor (quem lança o pedido não aprova a própria compra).
+async function aprovarPedidoCompra(id, numero) {
+  if (!(await confirmarAcao(`Aprovar o pedido #${numero}? Ele fica liberado para envio ao fornecedor e recebimento.`, 'Aprovar Pedido'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/pedidos-compra/${id}/status`, { method: 'PUT', body: JSON.stringify({ status: 'ENVIADO' }) });
+    showToast(`Pedido #${numero} aprovado`);
+    carregarPedidosCompra();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function cancelarPedidoCompra(id, numero) {
+  const motivo = await pedirMotivo(`O pedido #${numero} não poderá mais ser recebido.`, 'Cancelar Pedido');
+  if (!motivo) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/pedidos-compra/${id}/status`, { method: 'PUT', body: JSON.stringify({ status: 'CANCELADO', motivo }) });
+    showToast(`Pedido #${numero} cancelado`);
+    carregarPedidosCompra();
   } catch (e) { showToast(e.message, 'error'); }
 }
 
@@ -6320,6 +6656,469 @@ async function excluirPedidoCompra(id, numero) {
     await fetchJson(`${API_BASE_URL}/api/pedidos-compra/${id}`, { method: 'DELETE' });
     showToast('Pedido excluído');
     carregarPedidosCompra();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// COMPRAS (NOTAS FISCAIS DE ENTRADA)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Cada compra é a nota fiscal que o fornecedor emitiu para os produtos comprados para o
+// estoque (tabelas NotasFiscalEletronica, Compras e ItensCompra). Salva em RASCUNHO não mexe
+// no estoque; ao confirmar, os itens dão entrada no estoque e geram as contas a pagar.
+
+const _paginacaoCompras = { page: 1, limit: 20, total: 0 };
+const _STATUS_COMPRA_CLS = { RASCUNHO: 'warning', CONFIRMADA: 'success', CANCELADA: 'danger' };
+let _compraCfops = null;
+let _compraProdutos = [];
+
+const _notaCompraLabel = (c) => `Nº ${c.numNfe} · série ${c.serie} · mod. ${c.modelo}`;
+const _num = (v) => parseFloat(v || 0) || 0;
+const _round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+// As listagens da API são paginadas (máx. 100 por página): junta todas as páginas.
+async function _carregarTodasPaginas(path) {
+  const todos = [];
+  for (let page = 1; ; page++) {
+    const sep = path.includes('?') ? '&' : '?';
+    const res = await fetchJson(`${API_BASE_URL}${path}${sep}page=${page}&limit=100`);
+    todos.push(...res.data);
+    if (todos.length >= res.total || !res.data.length) return todos;
+  }
+}
+
+async function carregarCompras(page) {
+  if (page) _paginacaoCompras.page = page;
+  setTableLoading('comprasBody', 7, 4);
+  const search = document.getElementById('buscaCompra')?.value.trim() || '';
+  const params = new URLSearchParams({ page: _paginacaoCompras.page, limit: _paginacaoCompras.limit });
+  if (search) params.set('search', search);
+  try {
+    const res = await fetchJson(`${API_BASE_URL}/api/compras?${params}`);
+    _paginacaoCompras.total = res.total;
+    const el = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    el('cpcTotalCount', res.total);
+    el('cpcRascunhoCount', res.data.filter((c) => c.statusCompra === 'RASCUNHO').length);
+    el('cpcConfirmadasCount', res.data.filter((c) => c.statusCompra === 'CONFIRMADA').length);
+    renderizarCompras(res.data);
+    _renderPagCompras();
+  } catch (e) {
+    const tb = document.getElementById('comprasBody');
+    if (tb) tb.innerHTML = `<tr><td colspan="7" class="empty">${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+function renderizarCompras(data) {
+  const tbody = document.getElementById('comprasBody');
+  if (!tbody) return;
+  if (!data.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma compra encontrada</td></tr>'; return; }
+  const btn = (txt, acao, extra = '') =>
+    `<button class="btn btn-secondary" style="font-size:.74rem;padding:3px 8px;${extra}" onclick="${acao}">${txt}</button>`;
+  tbody.innerHTML = data.map((c) => {
+    const rascunho = c.statusCompra === 'RASCUNHO';
+    return `<tr>
+      <td style="font-weight:700">#${c.idCompra}</td>
+      <td style="font-size:.82rem">${escapeHtml(_notaCompraLabel(c))}</td>
+      <td>${escapeHtml(c.fornecedor)}</td>
+      <td style="font-size:.8rem">${formatDate(c.dataEmissaoNfe)}</td>
+      <td>${formatCurrency(c.valorTotal)}</td>
+      <td><span class="status ${_STATUS_COMPRA_CLS[c.statusCompra] || ''}" style="font-size:.72rem;padding:.15rem .5rem">${c.statusCompra}</span></td>
+      <td style="white-space:nowrap;display:flex;gap:6px">
+        ${btn('Ver', `verCompra(${c.idCompra})`)}
+        ${rascunho ? btn('Dar entrada', `confirmarCompraNaLista(${c.idCompra})`) : ''}
+        ${rascunho ? btn('Cancelar', `cancelarCompra(${c.idCompra})`) : ''}
+        ${c.statusCompra === 'CONFIRMADA' && ehGestor() ? btn('Estornar', `estornarCompra(${c.idCompra})`, 'color:var(--danger)') : ''}
+        ${c.statusCompra !== 'CONFIRMADA' ? btn('Excluir', `excluirCompra(${c.idCompra})`, 'color:var(--danger)') : ''}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function _renderPagCompras() {
+  const el = document.getElementById('comprasPaginacao');
+  if (!el) return;
+  const { page, limit, total } = _paginacaoCompras;
+  const totalPags = Math.ceil(total / limit) || 1;
+  if (totalPags <= 1) { el.innerHTML = ''; return; }
+  const start = Math.max(1, page - 2), end = Math.min(totalPags, page + 2);
+  const nums = Array.from({ length: end - start + 1 }, (_, i) => {
+    const pg = start + i;
+    return `<button class="btn btn-secondary" style="min-width:36px;${pg === page ? 'background:var(--primary);color:#fff;' : ''}" onclick="carregarCompras(${pg})">${pg}</button>`;
+  }).join('');
+  el.innerHTML = `<button class="btn btn-secondary" onclick="carregarCompras(${page - 1})" ${page <= 1 ? 'disabled' : ''}>←</button>${nums}<button class="btn btn-secondary" onclick="carregarCompras(${page + 1})" ${page >= totalPags ? 'disabled' : ''}>→</button>`;
+}
+
+// ─── Nova compra ───────────────────────────────────────────────────────────────
+
+const _floor2 = (n) => Math.floor((n + 1e-9) * 100) / 100;
+let _compraFornecedores = [];
+let _seqItemCompra = 0;
+
+async function abrirModalNovaCompra() {
+  const form = document.getElementById('formNovaCompra');
+  form.reset();
+  document.getElementById('itensCompra').innerHTML = '';
+  const hoje = _hojeLocalISO();
+  const emissao = document.getElementById('ncEmissao');
+  emissao.value = hoje;
+  emissao.max = hoje; // nota fiscal não é emitida no futuro
+  document.getElementById('ncEntrada').value = hoje;
+  _sincronizarDatasCompra();
+  delete document.getElementById('ncCondicao').dataset.manual;
+  document.getElementById('modalNovaCompra').style.display = 'flex';
+  try {
+    const [fornecedores, produtos] = await Promise.all([
+      _carregarTodasPaginas('/api/fornecedores'),
+      _carregarTodasPaginas('/api/produtos'),
+    ]);
+    if (!_compraCfops) _compraCfops = await fetchJson(`${API_BASE_URL}/api/cfop`);
+    _compraProdutos = produtos.filter((p) => p.status !== 'INATIVO');
+    _compraFornecedores = fornecedores.filter((f) => f.status !== 'INATIVO');
+    document.getElementById('ncFornecedor').innerHTML = '<option value="">Selecione o fornecedor</option>' +
+      _compraFornecedores.map((f) => `<option value="${f.id_fornecedor}">${escapeHtml(f.fornecedor)}</option>`).join('');
+    await _popularSelectCondicoesPagamento('ncCondicao');
+  } catch (e) { showToast(`Erro ao carregar dados da compra: ${e.message}`, 'error'); }
+  adicionarItemCompra();
+  _recalcCompra();
+  marcarModalComoLimpo('modalNovaCompra');
+}
+
+function fecharModalNovaCompra(force = false) {
+  return fecharModalFormulario('modalNovaCompra', {
+    force, afterReset: () => { document.getElementById('itensCompra').innerHTML = ''; _recalcCompra(); },
+  });
+}
+
+// Entrada nunca antes da emissão: o calendário da entrada começa na data de emissão.
+function _sincronizarDatasCompra() {
+  const emissao = document.getElementById('ncEmissao').value;
+  const entrada = document.getElementById('ncEntrada');
+  entrada.min = emissao || '';
+  if (emissao && entrada.value && entrada.value < emissao) entrada.value = emissao;
+}
+
+// A condição de pagamento da compra vem do cadastro do fornecedor, até o usuário escolher outra.
+function _aoTrocarFornecedorCompra() {
+  const sel = document.getElementById('ncCondicao');
+  if (sel.dataset.manual === '1') return;
+  const f = _compraFornecedores.find((x) => String(x.id_fornecedor) === document.getElementById('ncFornecedor').value);
+  const id = f?.id_condicao_pagamento ? String(f.id_condicao_pagamento) : '';
+  sel.value = Array.from(sel.options).some((o) => o.value === id) ? id : '';
+}
+
+function _campoItemCompra(rotulo, html, flex = '0 1 96px') {
+  return `<label class="nc-campo" style="flex:${flex}"><span>${rotulo}</span>${html}</label>`;
+}
+
+function adicionarItemCompra() {
+  const cfops = (_compraCfops || []).filter((c) => c.tipo === 'ENTRADA')
+    .map((c) => `<option value="${c.cfop}" title="${escapeHtml(c.descricao)}">${c.cfop} — ${escapeHtml(c.descricao.slice(0, 40))}</option>`).join('');
+  // `name` único por linha: faz o aviso de "dados não salvos" ao fechar enxergar os itens.
+  const seq = ++_seqItemCompra;
+  const n = (cls, extra = '') => `<input type="number" class="${cls}" name="${cls}_${seq}" min="0" step="0.01" value="0" ${extra} />`;
+
+  const item = document.createElement('div');
+  item.className = 'compra-item';
+  item.innerHTML = `
+    <div class="item-venda-row" style="border:none;padding:0">
+      ${_campoItemCompra('Produto *', `
+        <div class="cf-lupa-group">
+          <input type="text" class="ic-prod-nome" placeholder="Selecionar produto..." readonly onclick="abrirBuscaProduto(this)" />
+          <input type="hidden" class="ic-prod" name="ic-prod_${seq}" />
+          <button type="button" class="cf-lupa-btn" onclick="abrirBuscaProduto(this)" title="Buscar produto">🔍</button>
+        </div>`, '3 1 240px')}
+      ${_campoItemCompra('Quantidade *', `<input type="number" class="ic-qtd" name="ic-qtd_${seq}" min="0.001" step="0.001" value="1" required />`)}
+      ${_campoItemCompra('Valor unit. *', `<input type="number" class="ic-unit" name="ic-unit_${seq}" min="0" step="0.0001" required />`, '0 1 110px')}
+      ${_campoItemCompra('Desc. por unid. (R$)', `<input type="number" class="ic-desc-unit" name="ic-desc-unit_${seq}" min="0" step="0.0001" value="0" />`, '0 1 110px')}
+      ${_campoItemCompra('Desc. total', '<strong class="ic-desc-total" style="padding:6px 0;display:block">R$ 0,00</strong>', '0 1 96px')}
+      ${_campoItemCompra('Total do item', '<strong class="ic-total" style="padding:6px 0;display:block">R$ 0,00</strong>', '0 1 110px')}
+      <button type="button" class="btn btn-secondary" style="padding:4px 10px;color:var(--danger);align-self:flex-end"
+              onclick="this.closest('.compra-item').remove();_recalcCompra()" title="Remover item">✕</button>
+    </div>
+    <div class="item-venda-row" style="border:none;padding:0">
+      ${_campoItemCompra('CFOP', `<select class="ic-cfop" name="ic-cfop_${seq}"><option value="">—</option>${cfops}</select>`, '2 1 200px')}
+      ${_campoItemCompra('CSOSN', `<input type="text" class="ic-csosn" name="ic-csosn_${seq}" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" placeholder="101" />`, '0 1 70px')}
+      ${_campoItemCompra('Base ICMS', n('ic-base-icms', 'data-auto="1"'))}
+      ${_campoItemCompra('Alíq. ICMS %', `<input type="number" class="ic-aliq-icms" name="ic-aliq-icms_${seq}" min="0" max="100" step="0.01" value="0" />`, '0 1 84px')}
+      ${_campoItemCompra('Valor ICMS', n('ic-icms', 'data-auto="1"'))}
+      ${_campoItemCompra('Alíq. IPI %', `<input type="number" class="ic-aliq-ipi" name="ic-aliq-ipi_${seq}" min="0" max="100" step="0.01" value="0" />`, '0 1 84px')}
+      ${_campoItemCompra('Valor IPI', n('ic-ipi', 'data-auto="1"'))}
+    </div>`;
+
+  // Base e valores de ICMS/IPI são calculados enquanto o usuário não digitar neles à mão.
+  item.querySelectorAll('[data-auto]').forEach((inp) => {
+    inp.addEventListener('input', () => { inp.dataset.auto = '0'; _recalcCompra(); });
+  });
+  item.querySelectorAll('.ic-qtd, .ic-unit, .ic-desc-unit, .ic-aliq-icms, .ic-aliq-ipi')
+    .forEach((inp) => inp.addEventListener('input', _recalcCompra));
+  document.getElementById('itensCompra').appendChild(item);
+  _recalcCompra();
+}
+
+// ─── POPUP: buscar produto para o item da compra ───────────────────────────────
+let _produtoPickerItem = null;       // .compra-item que receberá o produto escolhido
+let _aposCadastrarProduto = null;    // callback quando o produto é criado a partir do popup
+
+function abrirBuscaProduto(origem) {
+  _produtoPickerItem = origem.closest('.compra-item');
+  const input = document.getElementById('buscaProdutoPickerInput');
+  input.value = '';
+  renderizarListaBuscaProduto('');
+  document.getElementById('modalBuscaProduto').style.display = 'flex';
+  input.focus();
+}
+function fecharModalBuscaProduto() {
+  document.getElementById('modalBuscaProduto').style.display = 'none';
+}
+function _produtosJaNaNota() {
+  return new Set(Array.from(document.querySelectorAll('#itensCompra .compra-item'))
+    .filter((el) => el !== _produtoPickerItem)
+    .map((el) => el.querySelector('.ic-prod').value).filter(Boolean));
+}
+function renderizarListaBuscaProduto(termo) {
+  const el = document.getElementById('listaBuscaProdutoPicker');
+  if (!el) return;
+  const t = (termo || '').trim().toLowerCase();
+  const usados = _produtosJaNaNota();
+  const lista = _compraProdutos.filter((p) => !t
+    || (p.produto || '').toLowerCase().includes(t)
+    || String(p.id_produto) === t
+    || (p.codigo_barras || '').includes(t)).slice(0, 100);
+  el.innerHTML = lista.length ? lista.map((p) => {
+    const usado = usados.has(String(p.id_produto));
+    const custo = parseFloat(p.custo_medio || 0);
+    return `<div class="lupa-picker-item" ${usado ? 'style="opacity:.5;cursor:not-allowed" title="Produto já está na nota"' : `onclick="selecionarProdutoPicker(${p.id_produto})"`}>
+      <span class="lupa-picker-item-nome">#${p.id_produto} · ${escapeHtml(p.produto)}${p.unidade ? ` (${escapeHtml(p.unidade)})` : ''}</span>
+      <span class="lupa-picker-item-sub">${usado ? 'já está na nota' : `${p.codigo_barras ? `EAN ${escapeHtml(p.codigo_barras)} · ` : ''}custo médio ${formatCurrency(custo)}`}</span>
+    </div>`;
+  }).join('') : '<div class="lupa-picker-empty">Nenhum produto encontrado. Use "+ Novo Produto" para cadastrar.</div>';
+}
+function selecionarProdutoPicker(id) {
+  const p = _compraProdutos.find((x) => String(x.id_produto) === String(id));
+  const item = _produtoPickerItem;
+  if (!p || !item) return;
+  if (_produtosJaNaNota().has(String(p.id_produto))) { showToast('Este produto já está na nota — ajuste a quantidade na linha existente', 'warning'); return; }
+  item.querySelector('.ic-prod').value = p.id_produto;
+  item.querySelector('.ic-prod-nome').value = `#${p.id_produto} · ${p.produto}${p.unidade ? ` (${p.unidade})` : ''}`;
+  // Sugere o custo médio atual como valor unitário (editável — o que vale é o da nota).
+  const unit = item.querySelector('.ic-unit');
+  if (!unit.value && parseFloat(p.custo_medio) > 0) unit.value = parseFloat(p.custo_medio);
+  fecharModalBuscaProduto();
+  _recalcCompra();
+  item.querySelector('.ic-qtd').focus();
+}
+// Cadastra o produto sem sair da compra; ao salvar, ele já entra na linha que abriu o popup.
+async function novoProdutoDoPicker() {
+  fecharModalBuscaProduto();
+  _aposCadastrarProduto = async (idNovo) => {
+    try {
+      const p = await fetchJson(`${API_BASE_URL}/api/produtos/${idNovo}`);
+      _compraProdutos.push(p);
+      selecionarProdutoPicker(p.id_produto);
+    } catch (e) { showToast(`Produto cadastrado, mas não foi possível selecioná-lo: ${e.message}`, 'warning'); }
+  };
+  document.getElementById('modalCadastroProduto').style.zIndex = '10005'; // acima do modal da compra
+  await abrirModalCadastroProduto();
+}
+
+function _lerItensCompra() {
+  return Array.from(document.querySelectorAll('#itensCompra .compra-item')).map((el) => {
+    const v = (cls) => el.querySelector(cls);
+    const quantidade = _num(v('.ic-qtd').value), unit = _num(v('.ic-unit').value);
+    const descUnit = _num(v('.ic-desc-unit').value);
+    // Mesma regra do servidor (ItemCompra.descontoTotal): qtd x desconto unitário, sem passar do bruto.
+    const bruto = quantidade * unit;
+    const descTotal = Math.min(_round2(quantidade * descUnit), _floor2(bruto));
+    const liquido = _round2(bruto - descTotal);
+    const auto = (inp, calculado) => {
+      if (inp.dataset.auto !== '0') inp.value = calculado.toFixed(2);
+      return _num(inp.value);
+    };
+    const base = auto(v('.ic-base-icms'), Math.max(liquido, 0));
+    const icms = auto(v('.ic-icms'), _round2(base * _num(v('.ic-aliq-icms').value) / 100));
+    const ipi  = auto(v('.ic-ipi'),  _round2(Math.max(liquido, 0) * _num(v('.ic-aliq-ipi').value) / 100));
+    const descInvalido = descUnit > unit;
+    v('.ic-desc-unit').style.borderColor = descInvalido ? 'var(--danger)' : '';
+    v('.ic-desc-total').textContent = formatCurrency(descTotal);
+    v('.ic-total').textContent = formatCurrency(liquido);
+    return {
+      el, liquido, bruto, descTotal, descInvalido,
+      payload: {
+        codProd: parseInt(v('.ic-prod').value, 10) || null,
+        quantidadeComprada: quantidade,
+        valorUnitario: unit,
+        vlrDescUnitProdNfe: descUnit,
+        cfopprodNfe: v('.ic-cfop').value || null,
+        csnsnProdNfe: v('.ic-csosn').value.trim() || null,
+        baseCalcIcmsProd: base,
+        AliqIcmsProdNfe: _num(v('.ic-aliq-icms').value),
+        vlrIcmsProdNfe: icms,
+        AliqIpiProdNfe: _num(v('.ic-aliq-ipi').value),
+        vlrIpiProdNfe: ipi,
+      },
+    };
+  });
+}
+
+// Mesma fórmula da coluna calculada vlrTotalNfe do banco.
+function _recalcCompra() {
+  const itens = _lerItensCompra();
+  const soma = (f) => _round2(itens.reduce((s, it) => s + f(it), 0));
+  const produtos = soma((it) => it.bruto);
+  const desc     = soma((it) => it.descTotal);
+  const icms     = soma((it) => it.payload.vlrIcmsProdNfe);
+  const ipi      = soma((it) => it.payload.vlrIpiProdNfe);
+  const despesas = _round2(_num(document.getElementById('ncFrete')?.value)
+    + _num(document.getElementById('ncSeguro')?.value) + _num(document.getElementById('ncOutras')?.value));
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = formatCurrency(v); };
+  set('ncTotProdutos', produtos); set('ncTotDesc', desc); set('ncTotIcms', icms); set('ncTotIpi', ipi);
+  set('ncTotDespesas', despesas); set('ncTotNota', produtos - desc + despesas + ipi);
+}
+
+async function salvarCompra(event) {
+  event.preventDefault();
+  const darEntrada = event.submitter?.dataset.confirmar === '1';
+  const valor = (id) => document.getElementById(id).value.trim();
+
+  const emissao = valor('ncEmissao'), entrada = valor('ncEntrada');
+  if (!emissao) { showToast('Informe a data de emissão da nota', 'warning'); return; }
+  if (emissao > _hojeLocalISO()) { showToast('A data de emissão não pode estar no futuro', 'warning'); return; }
+  if (entrada && entrada < emissao) { showToast('A data de entrada não pode ser anterior à data de emissão', 'warning'); return; }
+
+  const itens = _lerItensCompra();
+  if (!itens.length) { showToast('Adicione ao menos um produto à nota', 'warning'); return; }
+  if (itens.some((it) => !it.payload.codProd)) { showToast('Selecione o produto de todos os itens', 'warning'); return; }
+  const ids = itens.map((it) => it.payload.codProd);
+  if (new Set(ids).size !== ids.length) { showToast('Cada produto pode aparecer uma única vez na nota — some as quantidades', 'warning'); return; }
+  if (itens.some((it) => it.descInvalido)) { showToast('O desconto por unidade não pode ser maior que o valor unitário do item', 'warning'); return; }
+
+  const body = {
+    nota: {
+      codForn:          parseInt(valor('ncFornecedor'), 10),
+      numNfe:           parseInt(valor('ncNumNfe'), 10),
+      serie:            parseInt(valor('ncSerie'), 10),
+      modelo:           valor('ncModelo') || '55',
+      dataEmissaoNfe:   emissao,
+      dataEntradaNfe:   entrada || null,
+      vlrFreteNfe:      _num(valor('ncFrete')),
+      vlrSeguroNfe:     _num(valor('ncSeguro')),
+      vlrOutrasDespNfe: _num(valor('ncOutras')),
+    },
+    idCondPagto: parseInt(valor('ncCondicao'), 10) || null,
+    observacoes: valor('ncObservacoes') || null,
+    itens: itens.map((it) => it.payload),
+  };
+
+  let compra;
+  try {
+    compra = await fetchJson(`${API_BASE_URL}/api/compras`, { method: 'POST', body: JSON.stringify(body) });
+  } catch (e) { showToast(e.message, 'error'); return; }
+
+  if (darEntrada) {
+    try {
+      await fetchJson(`${API_BASE_URL}/api/compras/${compra.idCompra}/confirmar`, { method: 'POST' });
+      showToast(`Compra #${compra.idCompra} registrada — estoque e contas a pagar atualizados`);
+    } catch (e) {
+      showToast(`Compra #${compra.idCompra} salva como rascunho, mas não deu entrada: ${e.message}`, 'warning');
+    }
+  } else {
+    showToast(`Compra #${compra.idCompra} salva como rascunho`);
+  }
+  fecharModalNovaCompra(true);
+  carregarCompras(1);
+}
+
+// ─── Ações da lista ────────────────────────────────────────────────────────────
+
+async function verCompra(id) {
+  try {
+    const c = await fetchJson(`${API_BASE_URL}/api/compras/${id}`);
+    document.getElementById('dcTitulo').textContent = `Compra #${c.idCompra} — ${c.statusCompra}`;
+    const info = (rotulo, valorHtml) =>
+      `<div><span style="font-size:.75rem;color:var(--muted)">${rotulo}</span><br><strong>${valorHtml}</strong></div>`;
+    const itens = c.itens.map((it) => `<tr>
+        <td>${escapeHtml(it.descProd)}</td>
+        <td>${_num(it.quantidadeComprada).toLocaleString('pt-BR')} ${escapeHtml(it.undProd || '')}</td>
+        <td>${formatCurrency(it.valorUnitario)}</td>
+        <td>${formatCurrency(it.vlrDescUnitProdNfe)}/un.<br><span style="color:var(--muted)">total ${formatCurrency(it.vlrDescProdNfe)}</span></td>
+        <td>${escapeHtml(it.cfopprodNfe || '—')}</td>
+        <td>${escapeHtml(it.csnsnProdNfe || '—')}</td>
+        <td>${formatCurrency(it.baseCalcIcmsProd)}</td>
+        <td>${_num(it.AliqIcmsProdNfe)}% · ${formatCurrency(it.vlrIcmsProdNfe)}</td>
+        <td>${_num(it.AliqIpiProdNfe)}% · ${formatCurrency(it.vlrIpiProdNfe)}</td>
+        <td>${formatCurrency(_num(it.quantidadeComprada) * _num(it.valorUnitario) - _num(it.vlrDescProdNfe))}</td>
+      </tr>`).join('');
+    document.getElementById('dcConteudo').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px">
+        ${info('Fornecedor (emitente)', escapeHtml(c.fornecedor))}
+        ${info('Nota fiscal', escapeHtml(_notaCompraLabel(c)))}
+        ${info('Emissão', formatDate(c.dataEmissaoNfe))}
+        ${info('Entrada', formatDate(c.dataEntradaNfe))}
+        ${info('Data da compra', formatDate(c.dataCompra))}
+        ${c.chaveAcessoNfe ? info('Chave de acesso', escapeHtml(c.chaveAcessoNfe)) : ''}
+      </div>
+      <div style="overflow-x:auto">
+        <table class="history-table" style="font-size:.8rem">
+          <thead><tr><th>Produto</th><th>Qtd</th><th>Valor unit.</th><th>Desconto</th><th>CFOP</th><th>CSOSN</th>
+            <th>Base ICMS</th><th>ICMS</th><th>IPI</th><th>Total</th></tr></thead>
+          <tbody>${itens}</tbody>
+        </table>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px;font-size:.84rem">
+        ${info('Produtos', formatCurrency(c.vlrProdutosNfe))}
+        ${info('Descontos', formatCurrency(c.vlrDescNfe))}
+        ${info('ICMS', formatCurrency(c.vlrIcmsNfe))}
+        ${info('IPI', formatCurrency(c.vlrIpiNfe))}
+        ${info('Frete + seguro + outras', formatCurrency(_num(c.vlrFreteNfe) + _num(c.vlrSeguroNfe) + _num(c.vlrOutrasDespNfe)))}
+        ${info('Total da nota', formatCurrency(c.vlrTotalNfe))}
+      </div>
+      ${c.observacoes ? `<p style="margin-top:12px;font-size:.84rem;color:var(--muted)">${escapeHtml(c.observacoes)}</p>` : ''}`;
+    document.getElementById('modalDetalheCompra').style.display = 'flex';
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+function fecharModalDetalheCompra() {
+  document.getElementById('modalDetalheCompra').style.display = 'none';
+}
+
+async function confirmarCompraNaLista(id) {
+  if (!(await confirmarAcao(`Dar entrada no estoque com os itens da compra #${id}? Isso também gera as contas a pagar e não pode ser desfeito.`, 'Confirmar Compra'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/compras/${id}/confirmar`, { method: 'POST' });
+    showToast(`Compra #${id} confirmada — estoque atualizado`);
+    carregarCompras();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function cancelarCompra(id) {
+  const motivo = await pedirMotivo(`A compra #${id} não poderá mais dar entrada no estoque.`, 'Cancelar Compra');
+  if (!motivo) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/compras/${id}/cancelar`, { method: 'PUT', body: JSON.stringify({ motivo }) });
+    showToast(`Compra #${id} cancelada`);
+    carregarCompras();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// Estorno de compra confirmada (devolução ao fornecedor / nota lançada errada): tira os itens
+// do estoque pelo custo de entrada e cancela as parcelas. Recusado se parte já saiu ou foi paga.
+async function estornarCompra(id) {
+  const motivo = await pedirMotivo(
+    `Os itens da compra #${id} saem do estoque e as parcelas em aberto são canceladas. Se parte da mercadoria já saiu ou alguma parcela foi paga, o estorno é recusado.`,
+    'Estornar Compra');
+  if (!motivo) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/compras/${id}/estornar`, { method: 'POST', body: JSON.stringify({ motivo }) });
+    showToast(`Compra #${id} estornada — estoque e contas a pagar desfeitos`);
+    carregarCompras();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function excluirCompra(id) {
+  if (!(await confirmarAcao(`Excluir a compra #${id} e a nota fiscal vinculada? Esta ação não pode ser desfeita.`, 'Excluir Compra'))) return;
+  try {
+    await fetchJson(`${API_BASE_URL}/api/compras/${id}`, { method: 'DELETE' });
+    showToast(`Compra #${id} excluída`);
+    carregarCompras();
   } catch (e) { showToast(e.message, 'error'); }
 }
 
@@ -6372,13 +7171,15 @@ async function carregarDRE() {
           ${linha('= Receita Líquida', d.receita_liquida, 'dre-sep', true, '100%')}
           ${linha('(-) CMV — Custo das Mercadorias', -d.cmv, 'dre-neg', false, pct(d.cmv))}
           ${linha('= Margem Bruta', d.margem_bruta, d.margem_bruta >= 0 ? 'dre-pos' : 'dre-neg', true, d.margem_bruta_pct + '%')}
-          ${linha('(-) Despesas Operacionais (Contas a Pagar)', -d.despesas_operacionais, 'dre-neg', false, pct(d.despesas_operacionais))}
+          ${linha('(-) Despesas Operacionais', -d.despesas_operacionais, 'dre-neg', false, pct(d.despesas_operacionais))}
           ${linha('= Resultado Operacional', d.resultado_operacional, d.resultado_operacional >= 0 ? 'dre-pos dre-total' : 'dre-neg dre-total', true, pct(d.resultado_operacional))}
         </tbody>
       </table>
       <div style="display:flex;gap:20px;flex-wrap:wrap;padding:16px 0 4px;font-size:.83rem;color:var(--muted)">
         <span>Vendas no período: <strong style="color:var(--text)">${d.qtd_vendas}</strong></span>
-        <span>Período: <strong style="color:var(--text)">${d.periodo.inicio} a ${d.periodo.fim}</strong></span>
+        <span>Período: <strong style="color:var(--text)">${formatDate(d.periodo.inicio)} a ${formatDate(d.periodo.fim)}</strong></span>
+        <span>Compras de mercadoria no período: <strong style="color:var(--text)">${formatCurrency(d.compras_mercadoria_periodo || 0)}</strong>
+          <span title="Compra de mercadoria vira estoque; o custo entra no resultado pelo CMV quando a mercadoria é vendida.">(informativo — não entra no resultado)</span></span>
       </div>`;
   } catch (e) {
     container.innerHTML = `<div style="text-align:center;padding:30px;color:var(--danger)">${escapeHtml(e.message)}</div>`;
