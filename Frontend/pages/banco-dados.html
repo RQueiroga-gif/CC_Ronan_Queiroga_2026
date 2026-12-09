@@ -125,8 +125,11 @@
     'formas-pagamento':    { id: 'id_forma_pagamento',    endpoint: '/api/formas-pagamento',     deletavel: true,  readonly: ['id_forma_pagamento','data_inclusao','data_alteracao'] },
     'condicoes-pagamento': { id: 'id_condicao_pagamento', endpoint: '/api/condicoes-pagamento',  deletavel: true,  readonly: ['id_condicao_pagamento','data_inclusao','data_alteracao'] },
     vendas:                { id: 'id_venda',              endpoint: '/api/vendas',               deletavel: false, readonly: ['id_venda','data_venda','data_inclusao','data_alteracao','cliente','valor_bruto','valor_total'] },
-    'contas-pagar':        { compostoId: r => `${r.id_nfe}/${r.numero_parcela}`,  endpoint: '/api/contas-pagar',   deletavel: true,  readonly: ['id_nfe','numero_parcela','numero_nfe','serie','fornecedor','forma_pagamento','data_inclusao'] },
-    'contas-receber':      { compostoId: r => `${r.id_venda}/${r.numero_parcela}`, endpoint: '/api/contas-receber', deletavel: true, readonly: ['id_venda','numero_parcela','cliente','forma_pagamento','data_inclusao'] },
+    // Parcelas: a chave de contas_pagar é a compra (id_compra), não mais a NF-e. Parcela não é
+    // excluída (o backend responde 405) — só baixa/estorno/cancelamento via status; valor,
+    // vencimento e forma vêm da condição de pagamento e não são editáveis.
+    'contas-pagar':        { compostoId: r => `${r.id_compra}/${r.numero_parcela}`, endpoint: '/api/contas-pagar',   deletavel: false, readonly: ['id_compra','numero_parcela','numero_nfe','serie','modelo','fornecedor','id_forma_pagamento','forma_pagamento','valor','vencimento','data_inclusao'] },
+    'contas-receber':      { compostoId: r => `${r.id_venda}/${r.numero_parcela}`,  endpoint: '/api/contas-receber', deletavel: false, readonly: ['id_venda','numero_parcela','id_nfe','cliente','id_forma_pagamento','forma_pagamento','valor','vencimento','data_inclusao'] },
   };
 
   const TABELAS = [

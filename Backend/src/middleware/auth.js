@@ -13,6 +13,12 @@ function hashApiToken(token) {
 // Escrita (POST/PUT/DELETE) exige token com escopo ESCRITA ou TOTAL; LEITURA só pode fazer GET.
 const METODOS_ESCRITA = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// Rotas administrativas/de segurança: só token TOTAL. Um token ESCRITA serve para integração
+// operacional (lançar venda, consultar estoque...), nunca para criar usuários, gerar tokens,
+// baixar backup ou ler auditoria. Rotas /auth (senha, 2FA, refresh) nunca aceitam token de API.
+const ROTAS_SO_TOTAL = ['/api/usuarios', '/api/tokens', '/api/admin', '/api/logs', '/api/auditoria'];
+const exigeTotal = (path) => ROTAS_SO_TOTAL.some((r) => path === r || path.startsWith(`${r}/`));
+
 async function requireAuth(req, res, next) {
   const h = req.headers.authorization;
   if (!h?.startsWith('Bearer ')) return res.status(401).json({ error: 'Autenticação necessária' });
@@ -42,10 +48,26 @@ async function requireAuth(req, res, next) {
       [hashApiToken(valor)]
     );
     if (!tok) return res.status(401).json({ error: 'Token inválido ou expirado' });
+    const caminho = req.originalUrl.split('?')[0];
+    if (caminho.startsWith('/auth')) return res.status(403).json({ error: 'Token de API não pode ser usado em rotas de autenticação' });
     if (tok.escopo === 'LEITURA' && METODOS_ESCRITA.has(req.method)) {
       return res.status(403).json({ error: 'Este token é somente leitura' });
     }
-    req.user = { id_usuario: tok.id_usuario, perfil: 'ADMIN', permissoesExtra: [], viaApiToken: true };
+    if (tok.escopo !== 'TOTAL' && exigeTotal(caminho)) {
+      return res.status(403).json({ error: 'Esta rota exige um token de escopo TOTAL' });
+    }
+    // O token age com o perfil e as permissões do USUÁRIO a que pertence (antes era sempre
+    // ADMIN, qualquer que fosse o escopo). Usuário desativado = token para de funcionar.
+    // Token sem usuário (gerado pelo admin do .env) mantém perfil ADMIN.
+    let perfil = 'ADMIN', permissoesExtra = [], login = `token:${tok.nome}`;
+    if (tok.id_usuario) {
+      const [[u]] = await db.pool.query('SELECT login, perfil, permissoes_extra, status FROM usuarios WHERE id_usuario = ?', [tok.id_usuario]);
+      if (!u || u.status !== 'ATIVO') return res.status(401).json({ error: 'Token inválido: o usuário dono do token está inativo' });
+      perfil = u.perfil;
+      permissoesExtra = u.permissoes_extra || [];
+      login = `token:${tok.nome} (${u.login})`;
+    }
+    req.user = { id_usuario: tok.id_usuario, login, perfil, permissoesExtra, viaApiToken: true, escopoToken: tok.escopo };
     db.pool.query('UPDATE api_tokens SET ultimo_uso = NOW() WHERE id = ?', [tok.id]).catch(() => {});
     return next();
   } catch {
@@ -57,7 +79,8 @@ async function requireAuth(req, res, next) {
 // Formato "secao:subitem" — espelha os grupos do menu no frontend (permissions.js).
 const MODULOS_EXTRA_VALIDOS = [
   'cadastros:clientes', 'cadastros:fornecedores', 'cadastros:produtos', 'cadastros:localidades',
-  'operacoes:vendas', 'operacoes:estoque', 'operacoes:orcamentos', 'operacoes:pedidosCompra', 'operacoes:caixa',
+  'operacoes:vendas', 'operacoes:estoque', 'operacoes:orcamentos', 'operacoes:pedidosCompra',
+  'operacoes:compras',
   'financeiro:contasPagar', 'financeiro:contasReceber', 'financeiro:condicoesPagamento',
   'sistema:colaboradores',
 ];
@@ -72,11 +95,15 @@ function validarPermissoesExtra(lista) {
 
 // perfis: perfis que já têm acesso por padrão. moduloKey (opcional): "secao:subitem" que,
 // se concedido individualmente ao usuário (permissoes_extra), libera a rota mesmo fora do perfil padrão.
+// moduloKey pode ser uma lista: qualquer um dos módulos concedidos libera (ex.: a lista de
+// clientes serve tanto ao cadastro de clientes quanto às telas de venda/orçamento).
 function requirePerfil(perfis, moduloKey) {
+  const modulos = moduloKey ? [].concat(moduloKey) : [];
   return (req, res, next) => {
     if (req.user.perfil === 'ADMIN') return next();
     if (perfis.includes(req.user.perfil)) return next();
-    if (moduloKey && (req.user.permissoesExtra || []).includes(moduloKey)) return next();
+    const extras = req.user.permissoesExtra || [];
+    if (modulos.some((m) => extras.includes(m))) return next();
     return res.status(403).json({ error: 'Acesso negado: perfil sem permissão para esta ação' });
   };
 }

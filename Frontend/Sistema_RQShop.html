@@ -165,30 +165,44 @@
       border-color: rgba(196, 26, 26, .5);
       box-shadow: 0 0 0 3px var(--primary-muted);
     }
-    .pmx-select.open .pmx-chevron { transform: rotate(180deg); }
+    /* Abre como POPUP centralizado (com fundo escurecido) em vez de menu suspenso — o menu
+       vazava para fora do modal de edição. As caixas continuam dentro do formulário, então
+       salvar e o aviso de "alterações não salvas" funcionam igual. */
+    .pmx-backdrop {
+      position: fixed; inset: 0; z-index: 10040; background: rgba(0, 0, 0, .55);
+      opacity: 0; pointer-events: none; transition: opacity .15s;
+    }
+    .pmx-select.open .pmx-backdrop { opacity: 1; pointer-events: auto; }
     .pmx-panel {
-      position: fixed; z-index: 10050;
+      position: fixed; z-index: 10041; top: 50%; left: 50%;
+      width: min(560px, 92vw); max-height: min(600px, 86vh);
       background: var(--surface); border: 1px solid var(--border-hover); border-radius: var(--radius);
-      box-shadow: var(--shadow-lg); padding: 8px 12px 12px;
-      max-height: 280px; overflow-y: auto;
-      display: flex; flex-direction: column; gap: 4px;
-      opacity: 0; transform: translateY(-6px); pointer-events: none;
+      box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column;
+      opacity: 0; transform: translate(-50%, -47%); pointer-events: none;
       transition: opacity .15s, transform .15s;
     }
-    .pmx-select.open .pmx-panel { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .pmx-select.open .pmx-panel { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
     .pmx-panel-header {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-      color: var(--dim); padding: 6px 6px 8px; margin-bottom: 4px;
-      border-bottom: 1px solid var(--border); position: sticky; top: -8px;
-      background: var(--surface);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 18px 22px 14px; border-bottom: 1px solid var(--border);
     }
-    .pmx-clear-link {
-      color: var(--primary-light); font-weight: 700; text-transform: none;
-      letter-spacing: 0; text-decoration: none; font-size: .72rem;
+    .pmx-panel-title { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .pmx-panel-sub { font-size: .8rem; color: var(--muted); margin-top: 3px; }
+    .pmx-panel-close {
+      background: none; border: none; color: var(--muted); font-size: 1.1rem; cursor: pointer;
+      padding: 2px 6px; border-radius: 6px; line-height: 1;
     }
-    .pmx-clear-link:hover { text-decoration: underline; }
-    .pmx-group { padding: 6px 0; }
+    .pmx-panel-close:hover { background: var(--bg-hover); color: var(--text); }
+    .pmx-panel-body { overflow-y: auto; padding: 6px 16px; }
+    .pmx-panel-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 22px 16px; border-top: 1px solid var(--border);
+    }
+    .pmx-panel-count { font-size: .8rem; color: var(--muted); }
+    .pmx-panel-footer .btn { padding: 8px 16px; }
+    .pmx-group-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 8px; }
+    .pmx-group { padding: 10px 0; }
     .pmx-group + .pmx-group { border-top: 1px solid var(--border); }
     .pmx-group-title {
       font-size: .68rem; font-weight: 700; text-transform: uppercase;
@@ -503,103 +517,15 @@
       </div><!-- /topbar -->
 
       <!-- ── TOPNAV HORIZONTAL ─────────────────────────────────────────────── -->
-      <nav class="topnav" id="topnav">
-
-        <!-- Dashboard direto -->
-        <a href="#" class="topnav-item" id="menu-link-caixa"
-           onclick="_navegarParaSecao('caixa');return false;"> Caixa</a> </a>
-
-        <span class="topnav-sep"></span>        
-
-        <!-- Caixa -->
-        <!-- <a href="#" class="topnav-item" id="menu-link-caixa"
-           onclick="_navegarParaSecao('caixa');return false;">💵 Caixa</a>
-
-        <!-- Operações -->
-        <div class="topnav-group" id="topnav-grupo-operacoes">
-          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('operacoes')">
-             Operações <span class="topnav-arrow">▾</span>
-          </button>
-          <div class="topnav-drop" id="topnav-drop-operacoes">
-            <a href="#" id="menu-link-orcamentos"
-               onclick="_navegarParaSecao('orcamentos');return false;"> Orçamentos</a>
-            <a href="#" id="menu-link-vendas"
-               onclick="_navegarParaSecao('vendas');return false;"> Vendas / NF-e</a>
-            <a href="#" id="menu-link-pedidosCompra"
-               onclick="_navegarParaSecao('pedidosCompra');return false;"> Pedidos de Compra</a>
-            <a href="#" id="menu-link-estoque"
-               onclick="_navegarParaSecao('estoque');return false;"> Estoque</a>
-            <a href="#" id="menu-link-pedidos"
-               onclick="_navegarParaSecao('pedidos');return false;"> Pedidos</a>
-          </div>
-        </div>
-
-        <!-- Financeiro -->
-        <div class="topnav-group" id="topnav-grupo-financeiro">
-          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('financeiro')">
-             Financeiro <span class="topnav-arrow">▾</span>
-          </button>
-          <div class="topnav-drop" id="topnav-drop-financeiro">
-            <div id="menu-contas-pagar">
-              <a href="#" id="menu-link-contasPagar"
-                 onclick="_navegarParaSecao('contasPagar');return false;"> Contas a Pagar</a>
-            </div>
-            <div id="menu-contas-receber">
-              <a href="#" id="menu-link-contasReceber"
-                 onclick="_navegarParaSecao('contasReceber');return false;"> Contas a Receber</a>
-            </div>
-            <a href="#" id="menu-link-condicoesPagamento"
-               onclick="_navegarParaSecao('condicoesPagamento');return false;"> Condições de Pagamento</a>
-          </div>
-        </div>
-
-        <span class="topnav-sep"></span>
-
-        <!-- Cadastros -->
-        <div class="topnav-group" id="topnav-grupo-cadastros">
-          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('cadastros')">
-             Cadastros <span class="topnav-arrow">▾</span>
-          </button>
-          <div class="topnav-drop" id="topnav-drop-cadastros">
-            <a href="#" id="menu-link-paises"
-               onclick="_navegarParaSecao('paises');return false;"> Países</a>
-            <a href="#" id="menu-link-estados"
-               onclick="_navegarParaSecao('estados');return false;"> Estados</a>
-            <a href="#" id="menu-link-cidades"
-               onclick="_navegarParaSecao('cidades');return false;"> Cidades</a>
-            <a href="#" id="menu-link-clientes"
-               onclick="_navegarParaSecao('clientes');return false;"> Clientes</a>
-            <a href="#" id="menu-link-fornecedores"
-               onclick="_navegarParaSecao('fornecedores');return false;"> Fornecedores</a>
-            <a href="#" id="menu-link-produtos"
-               onclick="_navegarParaSecao('produtos');return false;"> Produtos</a>
-            <a href="#" id="menu-link-marcas"
-               onclick="_navegarParaSecao('marcas');return false;"> Marcas</a>
-            <a href="#" id="menu-link-grupos"
-               onclick="_navegarParaSecao('grupos');return false;"> Grupos / Categorias</a>
-          </div>
-        </div>
-        
-        <span class="topnav-sep"></span>
-        <!-- Sistema -->
-        <div class="topnav-group" id="topnav-grupo-sistema">
-          <button class="topnav-group-btn" type="button" onclick="toggleTopnavGrupo('sistema')">
-             Sistema <span class="topnav-arrow">▾</span>
-          </button>
-          <div class="topnav-drop" id="topnav-drop-sistema">
-            <div id="menu-colaboradores">
-              <a href="#" id="menu-link-colaboradores"
-                 onclick="_navegarParaSecao('colaboradores');return false;"> Colaboradores</a>
-            </div>
-            <a href="#" id="menu-link-relatorios"
-               onclick="_navegarParaSecao('relatorios');return false;"> Relatórios</a>
-            <div id="menu-item-usuarios">
-              <a href="#" id="menu-link-usuarios"
-                 onclick="_navegarParaSecao('usuarios');return false;"> Usuários</a>
-            </div>
-          </div>
-        </div>
-
+      <nav class="topnav" id="topnav" aria-label="Dashboards">
+        <!-- Topbar: dashboards. As ações (Operações, Financeiro, Cadastros, Sistema) ficam no
+             menu lateral (js/sidebar.js). Cada link só aparece para quem pode ver aquele
+             dashboard (kanekoMontarDashboardsTopnav em app.js). -->
+        <a href="#" class="topnav-item active" id="menu-link-dashboard"
+           onclick="_navegarParaSecao('dashboard');return false;">Painel Principal</a>
+        <a href="pages/dashboard-financeiro.html" class="topnav-item" id="dash-link-financeiro" data-dashboard="financeiro">Dashboard Financeiro</a>
+        <a href="pages/dashboard-estoque.html" class="topnav-item" id="dash-link-estoque" data-dashboard="estoque">Dashboard de Estoque</a>
+        <a href="pages/dashboard-atendimento.html" class="topnav-item" id="dash-link-atendimento" data-dashboard="atendimento">Dashboard de Atendimento</a>
       </nav>
 
       <!-- ── DASHBOARD ─────────────────────────────────────────────────────── -->
@@ -745,8 +671,8 @@
           <input type="text" id="buscaProdutoEstoque" class="search-bar" placeholder="🔍 Buscar produto no estoque..."
                  oninput="buscaServerSide('produtos', carregarProdutos, renderizarEstoque)" />
           <table>
-            <thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead>
-            <tbody id="inventoryBody"><tr class="loading-row"><td colspan="6">Carregando...</td></tr></tbody>
+            <thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Status</th></tr></thead>
+            <tbody id="inventoryBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -834,35 +760,7 @@
       </section>
 
       <!-- ── PEDIDOS ────────────────────────────────────────────────────────── -->
-      <section id="pedidos" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
-        <div class="sec-stats">
-          <div class="sec-stat sec-stat-orange">
-            <span class="sec-stat-label">Em aberto</span>
-            <span class="sec-stat-val">—</span>
-            <span class="sec-stat-sub">Aguardando</span>
-          </div>
-          <div class="sec-stat sec-stat-green">
-            <span class="sec-stat-label">Concluídos</span>
-            <span class="sec-stat-val">—</span>
-            <span class="sec-stat-sub">Entregues</span>
-          </div>
-          <div class="sec-stat sec-stat-red">
-            <span class="sec-stat-label">Cancelados</span>
-            <span class="sec-stat-val">—</span>
-            <span class="sec-stat-sub">Cancelados</span>
-          </div>
-        </div>
-        <div class="card">
-          <div class="section-title">
-            <div><h3>Pedidos</h3><span>Acompanhamento operacional</span></div>
-          </div>
-          <div style="text-align:center;padding:48px 0;color:var(--muted)">
-            <div style="font-size:2.5rem;margin-bottom:12px">📋</div>
-            <strong>Módulo em desenvolvimento</strong>
-            <p style="margin:8px 0 0;font-size:.9rem">Os pedidos serão integrados em breve.</p>
-          </div>
-        </div>
-      </section>
+      <!-- (seção "Pedidos" removida: era só um placeholder "Módulo em desenvolvimento") -->
 
       <!-- ── VENDAS ─────────────────────────────────────────────────────────── -->
       <section id="vendas" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
@@ -971,7 +869,7 @@
           <div class="section-title">
             <div><h3>Fornecedores</h3><span>Histórico de cadastros e atualizações</span></div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-secondary" onclick="exportarPDF('Fornecedores','fornecedoresBody',['Empresa','CNPJ','Telefone','E-mail'])">🖨 PDF</button>
+              <button class="btn btn-secondary" onclick="exportarPDF('Fornecedores','fornecedoresBody',['Tipo','Razão social / Nome fantasia','Cidade','Telefone / Celular','E-mail','CNPJ / CPF','Cond. pagamento'])">🖨 PDF</button>
               <button class="btn btn-primary" onclick="abrirModalCadastroFornecedor()">+ Novo Fornecedor</button>
             </div>
           </div>
@@ -979,9 +877,9 @@
                  oninput="buscaServerSide('fornecedores', carregarFornecedores, renderizarFornecedores)" />
           <table class="history-table">
             <thead>
-              <tr><th>Empresa</th><th>CNPJ</th><th>Telefone</th><th>E-mail</th><th>Ações</th></tr>
+              <tr><th>Tipo</th><th>Razão social / Nome fantasia</th><th>Cidade</th><th>Telefone / Celular</th><th>E-mail</th><th>CNPJ / CPF</th><th>Cond. pagamento</th><th>Ações</th></tr>
             </thead>
-            <tbody id="fornecedoresBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
+            <tbody id="fornecedoresBody"><tr class="loading-row"><td colspan="8">Carregando...</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -1326,8 +1224,6 @@
             </div>
             <div style="display:flex;gap:8px;align-items:center">
               <button class="btn btn-secondary" onclick="carregarAtividades()" title="Atualizar">&#8635; Atualizar</button>
-              <button class="btn btn-primary" onclick="abrirLogsTecnicosNovaGuia()" title="Abrir log de acesso à API em nova guia">&#8599; Acesso API</button>
-              <button class="btn btn-primary" onclick="abrirBancoDadosNovaGuia()" title="Visualizar banco de dados em nova guia">&#8599; Banco de Dados</button>
             </div>
           </div>
 
@@ -1430,31 +1326,46 @@
         </div>
       </section>
 
-      <!-- ── DRE + FLUXO DE CAIXA ──────────────────────────────────────────── -->
-      <section id="caixa" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
-        <div class="card">
-          <div class="section-title">
-            <div><h3> Caixa</h3><span>Abertura, movimentos e fechamento</span></div>
-            <div style="display:flex;gap:8px">
-              <button class="btn btn-primary" id="btnAbrirCaixa" onclick="abrirCaixaModal()"> Abrir Caixa</button>
-              <button class="btn btn-secondary" id="btnNovoMovimentoCaixa" style="display:none" onclick="abrirModalMovimentoCaixa()">↕️ Sangria / Suprimento</button>
-              <button class="btn" id="btnFecharCaixa" style="display:none;background:var(--danger);color:#fff" onclick="abrirModalFecharCaixa()">🔒 Fechar Caixa</button>
-            </div>
+      <!-- ── COMPRAS (NOTAS DE ENTRADA) ─────────────────────────────────────── -->
+      <section id="compras" class="view-section content-grid" style="display:none;grid-template-columns:1fr">
+        <div class="sec-stats">
+          <div class="sec-stat sec-stat-indigo">
+            <span class="sec-stat-label">Total</span>
+            <span class="sec-stat-val" id="cpcTotalCount">—</span>
+            <span class="sec-stat-sub">Compras</span>
           </div>
-
-          <div id="caixaResumo"></div>
-
-          <div class="caixa-fita">
-            <div class="caixa-fita-header">
-              <div><h4 style="margin:0">🧾 Extrato do caixa</h4><span style="font-size:.78rem;color:var(--muted)">Últimas entradas e saídas</span></div>
-            </div>
-            <div class="caixa-fita-linha cabecalho">
-              <span>Tipo</span><span>Descrição</span><span>Forma Pgto.</span><span>Venda</span><span style="text-align:right">Valor</span>
-            </div>
-            <div id="caixaMovimentos"></div>
+          <div class="sec-stat sec-stat-orange">
+            <span class="sec-stat-label">Rascunhos</span>
+            <span class="sec-stat-val" id="cpcRascunhoCount">—</span>
+            <span class="sec-stat-sub">Aguardando confirmação</span>
+          </div>
+          <div class="sec-stat sec-stat-green">
+            <span class="sec-stat-label">Confirmadas</span>
+            <span class="sec-stat-val" id="cpcConfirmadasCount">—</span>
+            <span class="sec-stat-sub">Deram entrada no estoque</span>
           </div>
         </div>
+        <div class="card">
+          <div class="section-title">
+            <div><h3>Compras</h3><span>Notas fiscais dos produtos comprados para o estoque</span></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary" onclick="exportarPDF('Compras','comprasBody',['Compra','Nota fiscal','Fornecedor','Emissão','Total','Status'])">🖨 PDF</button>
+              <button class="btn btn-primary" onclick="abrirModalNovaCompra()">+ Nova Compra</button>
+            </div>
+          </div>
+          <input type="text" id="buscaCompra" class="search-bar" placeholder="🔍 Buscar por fornecedor, número da nota ou status..."
+                 oninput="debounce('compras',()=>{carregarCompras(1)},350)" />
+          <table class="history-table">
+            <thead>
+              <tr><th>Compra</th><th>Nota fiscal</th><th>Fornecedor</th><th>Emissão</th><th>Total</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="comprasBody"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody>
+          </table>
+          <div id="comprasPaginacao" style="display:flex;gap:8px;justify-content:center;margin-top:14px;align-items:center"></div>
+        </div>
       </section>
+
+
       
 
       <!-- ── CONDIÇÕES DE PAGAMENTO ───────────────────────────────────────── -->
@@ -1621,8 +1532,13 @@
             <input type="text" id="cpfCnpjCliente" placeholder="000.000.000-00" required /></div>
           <div class="cf-field cf-w-sm"><label for="rgInscricaoCliente">RG:</label>
             <input type="text" id="rgInscricaoCliente" placeholder="Documento secundário" /></div>
-          <div class="cf-field cf-w-md"><label for="condicaoPagamentoCliente">Condição de Pagamento:</label>
-            <select id="condicaoPagamentoCliente"><option value="">À vista</option></select></div>
+          <div class="cf-field cf-w-md"><label for="condicaoPagamentoCliente_nome">Condição de Pagamento:</label>
+            <div class="cf-lupa-group">
+              <input type="text" id="condicaoPagamentoCliente_nome" placeholder="Selecionar condição..." readonly onclick="abrirBuscaCondicaoPagamento(selecionarCondicaoEm('condicaoPagamentoCliente'))" />
+              <input type="hidden" id="condicaoPagamentoCliente" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCondicaoPagamento(selecionarCondicaoEm('condicaoPagamentoCliente'))" title="Buscar condição de pagamento">🔍</button>
+            </div>
+          </div>
         </div>
 
         <div class="form-actions" style="margin-top:6px">
@@ -1695,10 +1611,9 @@
           <div class="cf-field cf-w-xl"><label for="descProd">Descrição: <span class="cf-req">*</span></label>
             <input type="text" id="descProd" placeholder="Nome do produto" required /></div>
           <div class="cf-field cf-w-sm"><label for="undProd">Unidade: <span class="cf-req">*</span></label>
+            <!-- Opções carregadas de unidades_medida (carregarUnidadesMedida) -->
             <select id="undProd" required>
-              <option value="UN">Unidade</option><option value="KG">Quilograma</option>
-              <option value="CX">Caixa</option><option value="LT">Litro</option>
-              <option value="MT">Metro</option><option value="PC">Peça</option>
+              <option value="UN">Unidade (UN)</option>
             </select></div>
           <div class="cf-field cf-w-xs"><label for="statusProdutoForm">Status:</label>
             <select id="statusProdutoForm">
@@ -1725,14 +1640,14 @@
 
         <div class="cf-section-title"><span class="cf-bar"></span>Preço e Estoque</div>
         <div class="cf-row">
-          <div class="cf-field cf-w-sm"><label for="precoVendaProd">Preço de Venda (R$): <span class="cf-req">*</span></label>
-            <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="0,00" required /></div>
+          <div class="cf-field cf-w-sm"><label for="precoVendaProd">Preço de Venda (R$):</label>
+            <input type="number" id="precoVendaProd" min="0" step="0.01" placeholder="Definir depois" /></div>
           <div class="cf-field cf-w-sm"><label for="precoCustoProd">Preço de Custo (R$):</label>
             <input type="number" id="precoCustoProd" min="0" step="0.01" placeholder="0,00" /></div>
           <div class="cf-field cf-w-sm"><label for="estoqueMinimoInput">Estoque Mínimo: <span class="cf-req">*</span></label>
             <input type="number" id="estoqueMinimoInput" min="0" step="0.001" placeholder="0" required /></div>
         </div>
-        <p style="font-size:.8rem;color:var(--muted);margin-top:-4px">O produto é cadastrado com estoque zerado — para dar entrada na quantidade, use <strong>Estoque → Ajuste de Estoque</strong> depois de salvar.</p>
+        <p style="font-size:.8rem;color:var(--muted);margin-top:-4px">Os preços são opcionais e podem ser definidos depois — mas o produto só pode ser vendido com preço de venda. O produto é cadastrado com estoque zerado: a entrada vem pela <strong>Compra</strong> ou por <strong>Estoque → Ajuste de Estoque</strong>.</p>
 
         <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Cadastrar Produto</button>
@@ -1832,27 +1747,66 @@
     </div>
   </div>
 
+  <!-- ═══ MODAL MOTIVO (justificativa obrigatória — fica na trilha de auditoria) ═══ -->
+  <div id="modalMotivo" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10050" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:460px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalMotivoTitulo">Informe o motivo</h3>
+      </div>
+      <p id="modalMotivoMsg" style="padding:16px 24px 8px;color:var(--muted);font-size:.9rem;line-height:1.5"></p>
+      <div style="padding:0 24px 4px">
+        <textarea id="modalMotivoTexto" rows="3" maxlength="255" style="width:100%;resize:vertical"
+                  placeholder="Descreva o motivo (mínimo 5 caracteres)"></textarea>
+        <span style="font-size:.75rem;color:var(--muted)">O motivo fica registrado na auditoria com seu usuário.</span>
+      </div>
+      <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
+        <button class="btn btn-secondary" id="modalMotivoNao">Voltar</button>
+        <button class="btn" id="modalMotivoSim" style="background:var(--danger);color:#fff">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL FORMULÁRIO GENÉRICO (baixa de título, devolução, histórico) ═══ -->
+  <div id="modalFormulario" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10040" onclick="event.stopPropagation()">
+    <div class="modal-box" style="max-width:640px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalFormularioTitulo"></h3>
+      </div>
+      <div id="modalFormularioCorpo" style="padding:16px 24px 8px;max-height:65vh;overflow:auto"></div>
+      <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
+        <button class="btn btn-secondary" id="modalFormularioNao">Voltar</button>
+        <button class="btn btn-primary" id="modalFormularioSim">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══ MODAL CADASTRO FORNECEDOR ════════════════════════════════════════════ -->
   <div id="modalCadastroFornecedor" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroFornecedor()">
     <div class="modal-box" style="max-width:820px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">Cadastro de Fornecedores</h3>
+        <h3 class="modal-title" id="tituloModalFornecedor">Cadastro de Fornecedores</h3>
         <button class="modal-close" onclick="fecharModalCadastroFornecedor()">✕</button>
       </div>
-      <form class="cf-form" onsubmit="cadastrarFornecedor(event)">
+      <!-- Mesmo formulário para cadastro e edição (idFornecedorEdicao preenchido = edição).
+           Ordem dos campos padronizada: tipo, razão social, nome fantasia, endereço, número,
+           complemento, bairro, CEP, cidade (popup), telefone/celular, e-mail, CNPJ/CPF,
+           IE/RG, condição de pagamento (popup). -->
+      <form class="cf-form" id="formFornecedor" onsubmit="cadastrarFornecedor(event)">
+        <input type="hidden" id="idFornecedorEdicao" />
 
-        <div class="cf-section-title"><span class="cf-bar"></span>Dados do Fornecedor</div>
+        <div class="cf-section-title"><span class="cf-bar"></span>Identificação</div>
         <div class="cf-row">
-          <div class="cf-field cf-w-xl"><label for="nomeFornecedor">Razão Social / Nome: <span class="cf-req">*</span></label>
-            <input type="text" id="nomeFornecedor" placeholder="Nome ou razão social" required /></div>
-          <div class="cf-field cf-w-md"><label for="cnpjFornecedor">CNPJ / CPF: <span class="cf-req">*</span></label>
-            <input type="text" id="cnpjFornecedor" placeholder="00.000.000/0001-00" required /></div>
+          <div class="cf-field cf-w-sm"><label for="tipoFornecedor">Físico ou Jurídico: <span class="cf-req">*</span></label>
+            <select id="tipoFornecedor" required onchange="ajustarTipoFornecedor()">
+              <option value="JURIDICA">Jurídica (PJ)</option>
+              <option value="FISICA">Física (PF)</option>
+            </select></div>
+          <div class="cf-field cf-w-lg"><label for="nomeFornecedor" id="lblNomeFornecedor">Razão Social: <span class="cf-req">*</span></label>
+            <input type="text" id="nomeFornecedor" maxlength="100" placeholder="Razão social da empresa" required /></div>
         </div>
         <div class="cf-row">
-          <div class="cf-field cf-w-sm"><label for="telefoneFornecedor">Telefone: <span class="cf-req">*</span></label>
-            <input type="tel" id="telefoneFornecedor" placeholder="(00) 0000-0000" required /></div>
-          <div class="cf-field cf-w-lg"><label for="emailFornecedor">E-mail: <span class="cf-req">*</span></label>
-            <input type="email" id="emailFornecedor" placeholder="contato@empresa.com" required /></div>
+          <div class="cf-field cf-w-xl"><label for="fantasiaFornecedor" id="lblFantasiaFornecedor">Nome Fantasia:</label>
+            <input type="text" id="fantasiaFornecedor" maxlength="100" placeholder="Nome comercial" /></div>
         </div>
 
         <hr class="cf-divider" />
@@ -1860,13 +1814,17 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Endereço</div>
         <div class="cf-row">
           <div class="cf-field cf-w-xl"><label for="enderFornecedor">Endereço: <span class="cf-req">*</span></label>
-            <input type="text" id="enderFornecedor" placeholder="Logradouro" required /></div>
-          <div class="cf-field cf-w-md"><label for="bairroFornecedor">Bairro: <span class="cf-req">*</span></label>
-            <input type="text" id="bairroFornecedor" placeholder="Bairro" required /></div>
-          <div class="cf-field cf-w-xs"><label for="cepFornecedor">CEP: <span class="cf-req">*</span></label>
-            <input type="text" id="cepFornecedor" placeholder="00000-000" onblur="buscarCep(this.value,'Fornecedor')" required /></div>
+            <input type="text" id="enderFornecedor" maxlength="100" placeholder="Rua, avenida..." required /></div>
+          <div class="cf-field cf-w-xs"><label for="numeroFornecedor">Número:</label>
+            <input type="text" id="numeroFornecedor" maxlength="10" placeholder="Nº" /></div>
+          <div class="cf-field cf-w-md"><label for="complFornecedor">Complemento:</label>
+            <input type="text" id="complFornecedor" maxlength="50" placeholder="Sala, bloco..." /></div>
         </div>
         <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="bairroFornecedor">Bairro: <span class="cf-req">*</span></label>
+            <input type="text" id="bairroFornecedor" maxlength="50" placeholder="Bairro" required /></div>
+          <div class="cf-field cf-w-xs"><label for="cepFornecedor">CEP: <span class="cf-req">*</span></label>
+            <input type="text" id="cepFornecedor" placeholder="00000-000" onblur="buscarCep(this.value,'Fornecedor')" required /></div>
           <div class="cf-field cf-w-md"><label for="cidadeFornecedor_nome">Cidade:</label>
             <div class="cf-lupa-group">
               <input type="text" id="cidadeFornecedor_nome" placeholder="Selecionar cidade..." readonly onclick="abrirBuscaCidade(selecionarCidadeParaFornecedor)" />
@@ -1878,8 +1836,43 @@
             <input type="text" id="estadoFornecedor" placeholder="—" readonly tabindex="-1" /></div>
         </div>
 
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Contato</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="telefoneFornecedor">Telefone / Celular: <span class="cf-req">*</span></label>
+            <input type="tel" id="telefoneFornecedor" placeholder="(00) 00000-0000" required /></div>
+          <div class="cf-field cf-w-lg"><label for="emailFornecedor">E-mail: <span class="cf-req">*</span></label>
+            <input type="email" id="emailFornecedor" maxlength="100" placeholder="contato@empresa.com" required /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Documentos</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="cnpjFornecedor" id="lblDocFornecedor">CNPJ: <span class="cf-req">*</span></label>
+            <input type="text" id="cnpjFornecedor" placeholder="00.000.000/0001-00" required /></div>
+          <div class="cf-field cf-w-md"><label for="ieFornecedor" id="lblIeFornecedor">Inscrição Estadual:</label>
+            <input type="text" id="ieFornecedor" maxlength="20" placeholder="Número ou ISENTO" /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Condições Comerciais</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="condPagtoFornecedor_nome">Condição de Pagamento:</label>
+            <div class="cf-lupa-group">
+              <input type="text" id="condPagtoFornecedor_nome" placeholder="Selecionar condição..." readonly onclick="abrirBuscaCondicaoPagamento(selecionarCondicaoEm('condPagtoFornecedor'))" />
+              <input type="hidden" id="condPagtoFornecedor" />
+              <button type="button" class="cf-lupa-btn" onclick="abrirBuscaCondicaoPagamento(selecionarCondicaoEm('condPagtoFornecedor'))" title="Buscar condição de pagamento">🔍</button>
+            </div>
+          </div>
+          <div class="cf-field cf-w-sm" id="campoStatusFornecedor" style="display:none"><label for="statusFornecedor">Status:</label>
+            <select id="statusFornecedor"><option value="ATIVO">Ativo</option><option value="INATIVO">Inativo</option></select></div>
+        </div>
+
         <div class="form-actions" style="margin-top:6px">
-          <button class="btn btn-primary" type="submit">Cadastrar Fornecedor</button>
+          <button class="btn btn-primary" type="submit" id="btnSalvarFornecedor">Cadastrar Fornecedor</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalCadastroFornecedor()">Cancelar</button>
         </div>
       </form>
@@ -2169,6 +2162,39 @@
     </div>
   </div>
 
+  <!-- ═══ MODAL BUSCA CONDIÇÃO DE PAGAMENTO (popup) ═══════════════════════════ -->
+  <div id="modalBuscaCondicaoPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalBuscaCondicaoPagamento()">
+    <div class="modal-box" style="max-width:520px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Condição de Pagamento</h3>
+        <button class="modal-close" onclick="fecharModalBuscaCondicaoPagamento()">✕</button>
+      </div>
+      <input type="text" id="buscaCondicaoPickerInput" class="search-bar" placeholder="🔍 Buscar condição de pagamento..." oninput="renderizarListaBuscaCondicao(this.value)" />
+      <div id="listaBuscaCondicaoPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" id="btnNovaCondicaoPicker" onclick="novaCondicaoDoPicker()">+ Nova Condição</button>
+        <button class="btn btn-secondary" type="button" onclick="selecionarCondicaoPicker(null)">Sem condição (à vista)</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaCondicaoPagamento()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL BUSCA PRODUTO (popup do item da compra) ═══════════════════════ -->
+  <div id="modalBuscaProduto" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalBuscaProduto()">
+    <div class="modal-box" style="max-width:620px;width:95%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Buscar Produto</h3>
+        <button class="modal-close" onclick="fecharModalBuscaProduto()">✕</button>
+      </div>
+      <input type="text" id="buscaProdutoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome, código ou código de barras..." oninput="renderizarListaBuscaProduto(this.value)" />
+      <div id="listaBuscaProdutoPicker" class="lupa-picker-list"></div>
+      <div class="form-actions" style="margin-top:10px">
+        <button class="btn btn-primary" type="button" onclick="novoProdutoDoPicker()">+ Novo Produto</button>
+        <button class="btn btn-secondary" type="button" onclick="fecharModalBuscaProduto()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══ MODAL CADASTRO CONDIÇÃO DE PAGAMENTO ══════════════════════════════════ -->
   <div id="modalCadastroCondicaoPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalCadastroCondicaoPagamento()">
     <div class="modal-box" style="max-width:780px;width:95%" onclick="event.stopPropagation()">
@@ -2214,7 +2240,7 @@
   </div>
 
   <!-- ═══ MODAL RÁPIDO — NOVA FORMA DE PAGAMENTO ════════════════════════════════ -->
-  <div id="modalCadastroFormaPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10010" onclick="fecharModalCadastroFormaPagamento()">
+  <div id="modalCadastroFormaPagamento" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:10025" onclick="fecharModalCadastroFormaPagamento()">
     <div class="modal-box" style="max-width:420px;width:95%" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">Nova Forma de Pagamento</h3>
@@ -2245,109 +2271,42 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Dados do Ajuste</div>
         <div class="cf-row">
           <div class="cf-field cf-w-xl"><label for="ajusteProduto">Produto: <span class="cf-req">*</span></label>
-            <select id="ajusteProduto" required><option value="">Selecione um produto</option></select></div>
+            <select id="ajusteProduto" required onchange="_previaAjusteEstoque()"><option value="">Selecione um produto</option></select></div>
         </div>
         <div class="cf-row">
           <div class="cf-field cf-w-sm"><label for="ajusteTipoMovimento">Tipo:</label>
-            <select id="ajusteTipoMovimento">
-              <option value="ENTRADA">Entrada</option>
+            <select id="ajusteTipoMovimento" onchange="_ajustarMotivosAjuste();_previaAjusteEstoque()">
               <option value="SAIDA">Saída</option>
-              <option value="AJUSTE">Ajuste</option>
+              <option value="ENTRADA" data-gestor="1">Entrada (inventário)</option>
             </select></div>
           <div class="cf-field cf-w-sm"><label for="ajusteQuantidade">Quantidade: <span class="cf-req">*</span></label>
-            <input type="number" id="ajusteQuantidade" min="0.001" step="0.001" placeholder="0" required /></div>
-          <div class="cf-field cf-w-sm"><label for="ajusteCusto">Custo Unitário (R$):</label>
-            <input type="number" id="ajusteCusto" min="0" step="0.01" placeholder="0,00 (opcional)" /></div>
+            <input type="number" id="ajusteQuantidade" min="0.001" step="0.001" placeholder="0" required oninput="_previaAjusteEstoque()" /></div>
+          <div class="cf-field cf-w-md"><label for="ajusteMotivo">Motivo: <span class="cf-req">*</span></label>
+            <select id="ajusteMotivo" required onchange="_ajustarMotivosAjuste()">
+              <option value="">Selecione...</option>
+              <option value="PERDA">Perda</option>
+              <option value="QUEBRA">Quebra / avaria</option>
+              <option value="VENCIMENTO">Vencimento</option>
+              <option value="USO_INTERNO">Uso interno</option>
+              <option value="INVENTARIO">Acerto de inventário (contagem)</option>
+              <option value="OUTRO">Outro</option>
+            </select></div>
         </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="ajusteObservacao" id="lblAjusteObservacao">Observação:</label>
+            <input type="text" id="ajusteObservacao" maxlength="255" placeholder="Detalhe o ajuste (obrigatório em &quot;Outro&quot;)" /></div>
+        </div>
+        <!-- Impacto do ajuste antes de confirmar: saldo atual → após, valor (custo médio) e alertas de alçada. -->
+        <div id="ajustePrevia" style="display:none;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:.85rem;margin-bottom:8px"></div>
+        <p style="font-size:.8rem;color:var(--muted);margin-top:-4px">
+          Entrada de mercadoria é feita pela <strong>Compra</strong> (nota fiscal). O ajuste serve só para corrigir divergências reais e
+          não altera o custo médio. Entrada por inventário, saídas acima de 20% do saldo e zerar o estoque são restritos a supervisores.
+          Todo ajuste fica na auditoria.
+        </p>
 
         <div class="form-actions" style="margin-top:6px">
           <button class="btn btn-primary" type="submit">Registrar Ajuste</button>
           <button class="btn btn-secondary" type="button" onclick="fecharModalAjusteEstoque()">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ═══ MODAL ABRIR CAIXA ══════════════════════════════════════════════ -->
-  <div id="modalAbrirCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalAbrirCaixa()">
-    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
-      <div class="modal-header">
-        <h3 class="modal-title">Abrir Caixa</h3>
-        <button class="modal-close" onclick="fecharModalAbrirCaixa()">✕</button>
-      </div>
-      <form class="cf-form" onsubmit="confirmarAbrirCaixa(event)">
-        <div class="cf-row">
-          <div class="cf-field cf-w-md"><label for="caixaValorInicial">Valor inicial (R$): <span class="cf-req">*</span></label>
-            <input type="number" id="caixaValorInicial" min="0" step="0.01" placeholder="0,00" required /></div>
-        </div>
-        <div class="cf-row">
-          <div class="cf-field cf-w-xl"><label for="caixaAberturaObs">Observações:</label>
-            <input type="text" id="caixaAberturaObs" placeholder="Opcional" /></div>
-        </div>
-        <div class="form-actions" style="margin-top:6px">
-          <button class="btn btn-primary" type="submit">Abrir Caixa</button>
-          <button class="btn btn-secondary" type="button" onclick="fecharModalAbrirCaixa()">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ═══ MODAL FECHAR CAIXA ═════════════════════════════════════════════ -->
-  <div id="modalFecharCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalFecharCaixa()">
-    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
-      <div class="modal-header">
-        <h3 class="modal-title">Fechar Caixa</h3>
-        <button class="modal-close" onclick="fecharModalFecharCaixa()">✕</button>
-      </div>
-      <form class="cf-form" onsubmit="confirmarFecharCaixa(event)">
-        <div class="cf-row">
-          <div class="cf-field cf-w-md"><label>Valor esperado pelo sistema:</label>
-            <div id="caixaValorEsperado" style="font-weight:700;font-size:1.05rem;padding:8px 0">R$ 0,00</div></div>
-        </div>
-        <div class="cf-row">
-          <div class="cf-field cf-w-md"><label for="caixaValorContado">Valor contado em caixa: <span class="cf-req">*</span></label>
-            <input type="number" id="caixaValorContado" min="0" step="0.01" placeholder="0,00" required oninput="_atualizarDiferencaCaixa()" /></div>
-        </div>
-        <div class="cf-row">
-          <div class="cf-field cf-w-md"><label>Diferença:</label>
-            <div id="caixaDiferenca" style="font-weight:700;font-size:1.05rem;padding:8px 0">R$ 0,00</div></div>
-        </div>
-        <div class="cf-row">
-          <div class="cf-field cf-w-xl"><label for="caixaFechamentoObs">Observações:</label>
-            <input type="text" id="caixaFechamentoObs" placeholder="Opcional" /></div>
-        </div>
-        <div class="form-actions" style="margin-top:6px">
-          <button class="btn" type="submit" style="background:var(--danger);color:#fff">Fechar Caixa</button>
-          <button class="btn btn-secondary" type="button" onclick="fecharModalFecharCaixa()">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ═══ MODAL SANGRIA / SUPRIMENTO ═════════════════════════════════════ -->
-  <div id="modalMovimentoCaixa" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalMovimentoCaixa()">
-    <div class="modal-box" style="max-width:480px;width:95%" onclick="event.stopPropagation()">
-      <div class="modal-header">
-        <h3 class="modal-title">Novo Movimento — Sangria / Suprimento</h3>
-        <button class="modal-close" onclick="fecharModalMovimentoCaixa()">✕</button>
-      </div>
-      <form class="cf-form" onsubmit="confirmarMovimentoCaixa(event)">
-        <div class="cf-row">
-          <div class="cf-field cf-w-md"><label for="movCaixaTipo">Tipo:</label>
-            <select id="movCaixaTipo">
-              <option value="SAIDA">Sangria (retirada)</option>
-              <option value="ENTRADA">Suprimento (reforço)</option>
-            </select></div>
-          <div class="cf-field cf-w-sm"><label for="movCaixaValor">Valor (R$): <span class="cf-req">*</span></label>
-            <input type="number" id="movCaixaValor" min="0.01" step="0.01" placeholder="0,00" required /></div>
-        </div>
-        <div class="cf-row">
-          <div class="cf-field cf-w-xl"><label for="movCaixaMotivo">Motivo:</label>
-            <input type="text" id="movCaixaMotivo" placeholder="Opcional" /></div>
-        </div>
-        <div class="form-actions" style="margin-top:6px">
-          <button class="btn btn-primary" type="submit">Registrar Movimento</button>
-          <button class="btn btn-secondary" type="button" onclick="fecharModalMovimentoCaixa()">Cancelar</button>
         </div>
       </form>
     </div>
@@ -2539,7 +2498,11 @@
           Orçamento <strong id="orcNumConv"></strong> — <span id="orcClienteConv"></span>
         </p>
         <div class="field"><label for="orcCondicaoPag">Condição de Pagamento</label>
-          <select id="orcCondicaoPag"><option value="">À vista</option></select></div>
+          <select id="orcCondicaoPag" onchange="document.getElementById('orcFormaPagWrap').style.display = this.value ? 'none' : ''"><option value="">À vista</option></select></div>
+        <div class="field" id="orcFormaPagWrap" style="margin-top:10px"><label for="orcFormaPag">Forma de Pagamento (à vista) <span class="cf-req">*</span></label>
+          <select id="orcFormaPag"><option value="">Selecione...</option></select></div>
+        <div class="field" id="orcVendedorConvWrap" style="margin-top:10px;display:none"><label for="orcVendedorConv">Vendedor <span class="cf-req">*</span></label>
+          <select id="orcVendedorConv"><option value="">Selecione...</option></select></div>
       </div>
       <input type="hidden" id="orcIdConv" />
       <div class="form-actions" style="padding:8px 24px 20px;justify-content:flex-end;gap:10px">
@@ -2596,6 +2559,88 @@
     </div>
   </div>
 
+  <!-- ═══ MODAL NOVA COMPRA (NOTA FISCAL DE ENTRADA) ═══════════════════════════ -->
+  <div id="modalNovaCompra" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalNovaCompra()">
+    <div class="modal-box" style="max-width:1020px;width:96%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">Nova Compra</h3>
+        <button class="modal-close" onclick="fecharModalNovaCompra()">✕</button>
+      </div>
+      <form class="cf-form" id="formNovaCompra" onsubmit="salvarCompra(event)">
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Nota Fiscal do Fornecedor</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-lg"><label for="ncFornecedor">Fornecedor (emitente): <span class="cf-req">*</span></label>
+            <select id="ncFornecedor" required onchange="_aoTrocarFornecedorCompra()"><option value="">Carregando...</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="ncNumNfe">Número: <span class="cf-req">*</span></label>
+            <input type="number" id="ncNumNfe" min="1" max="999999999" required /></div>
+          <div class="cf-field cf-w-xs"><label for="ncSerie">Série: <span class="cf-req">*</span></label>
+            <input type="number" id="ncSerie" min="0" max="999" value="1" required /></div>
+          <div class="cf-field cf-w-sm"><label for="ncModelo">Modelo:</label>
+            <select id="ncModelo"><option value="55">55 — NF-e</option><option value="65">65 — NFC-e</option></select></div>
+        </div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-sm"><label for="ncEmissao">Data de emissão: <span class="cf-req">*</span></label>
+            <input type="date" id="ncEmissao" required onchange="_sincronizarDatasCompra()" /></div>
+          <div class="cf-field cf-w-sm"><label for="ncEntrada">Data de entrada:</label>
+            <input type="date" id="ncEntrada" /></div>
+        </div>
+
+        <hr class="cf-divider" />
+
+        <div class="cf-section-title"><span class="cf-bar"></span>Produtos da Nota</div>
+        <div id="itensCompra" style="display:flex;flex-direction:column;gap:10px"></div>
+        <button type="button" class="btn btn-secondary" style="align-self:flex-start" onclick="adicionarItemCompra()">+ Adicionar Produto</button>
+
+        <hr class="cf-divider" />
+
+        <!-- Abaixo dos produtos: o que compõe o total e o pagamento da nota. -->
+        <div class="cf-section-title"><span class="cf-bar"></span>Pagamento e Despesas da Nota</div>
+        <div class="cf-row">
+          <div class="cf-field cf-w-md"><label for="ncCondicao">Condição de pagamento:</label>
+            <select id="ncCondicao" onchange="this.dataset.manual='1'"><option value="">À vista (sem parcelas)</option></select></div>
+          <div class="cf-field cf-w-sm"><label for="ncFrete">Frete (R$):</label>
+            <input type="number" id="ncFrete" min="0" step="0.01" value="0" oninput="_recalcCompra()" /></div>
+          <div class="cf-field cf-w-sm"><label for="ncSeguro">Seguro (R$):</label>
+            <input type="number" id="ncSeguro" min="0" step="0.01" value="0" oninput="_recalcCompra()" /></div>
+          <div class="cf-field cf-w-sm"><label for="ncOutras">Outras despesas (R$):</label>
+            <input type="number" id="ncOutras" min="0" step="0.01" value="0" oninput="_recalcCompra()" /></div>
+        </div>
+
+        <div class="cf-row">
+          <div class="cf-field cf-w-xl"><label for="ncObservacoes">Observações:</label>
+            <input type="text" id="ncObservacoes" maxlength="2000" placeholder="Opcional" /></div>
+        </div>
+
+        <div id="ncTotais" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:.84rem">
+          <div>Produtos<br><strong id="ncTotProdutos">R$ 0,00</strong></div>
+          <div>Descontos<br><strong id="ncTotDesc">R$ 0,00</strong></div>
+          <div>ICMS (informativo)<br><strong id="ncTotIcms">R$ 0,00</strong></div>
+          <div>IPI<br><strong id="ncTotIpi">R$ 0,00</strong></div>
+          <div>Frete + seguro + outras<br><strong id="ncTotDespesas">R$ 0,00</strong></div>
+          <div>Total da nota<br><strong id="ncTotNota" style="color:var(--primary-light);font-size:1rem">R$ 0,00</strong></div>
+        </div>
+
+        <div class="form-actions" style="margin-top:6px">
+          <button class="btn btn-primary" type="submit" data-confirmar="1">Salvar e dar entrada no estoque</button>
+          <button class="btn btn-secondary" type="submit" data-confirmar="0">Salvar como rascunho</button>
+          <button class="btn btn-secondary" type="button" onclick="fecharModalNovaCompra()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ MODAL DETALHE DA COMPRA ═══════════════════════════════════════════════ -->
+  <div id="modalDetalheCompra" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalDetalheCompra()">
+    <div class="modal-box" style="max-width:1020px;width:96%" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="dcTitulo">Compra</h3>
+        <button class="modal-close" onclick="fecharModalDetalheCompra()">✕</button>
+      </div>
+      <div id="dcConteudo" style="padding:4px 24px 20px"></div>
+    </div>
+  </div>
+
   <!-- ═══ MODAL RECEBER PEDIDO DE COMPRA ═══════════════════════════════════════ -->
   <div id="modalReceberPedido" class="modal-overlay" role="dialog" aria-modal="true" style="display:none" onclick="fecharModalReceberPedido()">
     <div class="modal-box" style="max-width:560px;width:95%" onclick="event.stopPropagation()">
@@ -2607,6 +2652,19 @@
         Pedido <strong id="recPedidoNum"></strong> — <span id="recPedidoForn"></span>
       </div>
       <div id="recItensContainer" style="padding:8px 24px 16px"></div>
+      <fieldset style="margin:0 24px 16px;padding:12px 14px;border:1px solid var(--border);border-radius:8px">
+        <legend style="font-size:.8rem;font-weight:600;padding:0 6px">Nota fiscal do fornecedor</legend>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px">
+          <div class="form-group"><label for="recNfeNumero">Número *</label>
+            <input type="number" id="recNfeNumero" min="1" max="999999999" required /></div>
+          <div class="form-group"><label for="recNfeSerie">Série *</label>
+            <input type="number" id="recNfeSerie" min="0" max="999" value="1" required /></div>
+          <div class="form-group"><label for="recNfeModelo">Modelo</label>
+            <select id="recNfeModelo"><option value="55">55 — NF-e</option><option value="65">65 — NFC-e</option></select></div>
+          <div class="form-group"><label for="recNfeEmissao">Emissão *</label>
+            <input type="date" id="recNfeEmissao" required /></div>
+        </div>
+      </fieldset>
       <input type="hidden" id="recPedidoId" />
       <div class="form-actions" style="padding:0 24px 20px;justify-content:flex-end;gap:10px">
         <button class="btn btn-secondary" onclick="fecharModalReceberPedido()">Cancelar</button>

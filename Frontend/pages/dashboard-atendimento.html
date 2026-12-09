@@ -83,7 +83,7 @@
   <div class="app">
     <main class="main">
 
-      <div id="demoBanner" class="ka-demo-banner">⚠ Dados de demonstração — API não disponível</div>
+      <div id="demoBanner" class="ka-demo-banner">⚠ Não foi possível carregar os dados (servidor indisponível ou sem permissão). Nenhum valor é exibido para não induzir a erro.</div>
 
       <!-- KPI Cards -->
       <div class="ka-grid">
@@ -129,7 +129,17 @@
 
   <script>
     const R   = v => Number(v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
-    const DT  = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
+    // Escapa texto vindo do banco antes de pôr no HTML (nome de cliente/produto/fornecedor):
+    // sem isto, um cadastro com HTML no nome executava script no navegador de quem abrisse o
+    // dashboard (XSS armazenado — a CSP permite inline).
+    const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    // Datas "AAAA-MM-DD" como dia local (new Date("AAAA-MM-DD") é UTC e mostrava o dia anterior).
+    const DT = v => {
+      if (!v) return '—';
+      const s = String(v);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0,4), +s.slice(5,7) - 1, +s.slice(8,10)) : new Date(s);
+      return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+    };
     const FMT = v => Number(v ?? 0).toLocaleString('pt-BR');
 
     function vendaBadge(s) {
@@ -145,24 +155,6 @@
       return p.length >= 2 ? (p[0][0] + p.at(-1)[0]).toUpperCase() : nome.slice(0,2).toUpperCase();
     }
 
-    const MOCK = {
-      resumo: { total_clientes:234, total_vendas:1087, faturamento_total:284730.50 },
-      vendas: [
-        { id_venda:1100, nome_cliente:'Ana Pereira',    data_venda:'2026-06-15', total_venda:1290, status:'CONCLUIDA' },
-        { id_venda:1099, nome_cliente:'Carlos Mendes',  data_venda:'2026-06-14', total_venda:348,  status:'CONCLUIDA' },
-        { id_venda:1098, nome_cliente:'Fernanda Lima',  data_venda:'2026-06-14', total_venda:5400, status:'PENDENTE'  },
-        { id_venda:1097, nome_cliente:'Rodrigo Alves',  data_venda:'2026-06-13', total_venda:219,  status:'CONCLUIDA' },
-        { id_venda:1096, nome_cliente:'Mariana Santos', data_venda:'2026-06-12', total_venda:899,  status:'CANCELADA' },
-        { id_venda:1095, nome_cliente:'João da Silva',  data_venda:'2026-06-11', total_venda:127,  status:'CONCLUIDA' },
-      ],
-      clientes: [
-        { nome_cliente:'Ana Pereira',    cpf_cnpj:'012.345.678-90', status:'ATIVO'   },
-        { nome_cliente:'Carlos Mendes',  cpf_cnpj:'987.654.321-00', status:'ATIVO'   },
-        { nome_cliente:'Fernanda Lima',  cpf_cnpj:'123.456.789-01', status:'ATIVO'   },
-        { nome_cliente:'Rodrigo Alves',  cpf_cnpj:'234.567.890-12', status:'INATIVO' },
-        { nome_cliente:'Mariana Santos', cpf_cnpj:'345.678.901-23', status:'ATIVO'   },
-      ],
-    };
 
     function renderResumo(r) {
       const fat    = Number(r.faturamento_total ?? 0);
@@ -177,8 +169,8 @@
       const tb = document.getElementById('kTbVendas');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="5" class="ka-empty">Nenhuma venda encontrada.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td style="color:var(--muted);font-size:.8rem">#${r.id_venda ?? '—'}</td>
-        <td style="font-weight:500">${r.nome_cliente ?? r.cliente ?? '—'}</td>
+        <td style="color:var(--muted);font-size:.8rem">#${esc(r.id_venda ?? '—')}</td>
+        <td style="font-weight:500">${esc(r.nome_cliente ?? r.cliente ?? '—')}</td>
         <td>${DT(r.data_venda ?? r.created_at)}</td>
         <td style="font-weight:600">${R(r.total_venda ?? r.valor_total)}</td>
         <td>${vendaBadge(r.status)}</td></tr>`).join('');
@@ -192,8 +184,8 @@
         return `<div class="ka-client-item">
           <div class="ka-client-avatar">${ini}</div>
           <div>
-            <div class="ka-client-name">${c.nome_cliente ?? c.nome ?? '—'}</div>
-            <div class="ka-client-cpf">${c.cpf_cnpj ?? '—'} · <span style="color:${c.status==='ATIVO'?'var(--success)':'var(--danger)'}">${c.status ?? '—'}</span></div>
+            <div class="ka-client-name">${esc(c.nome_cliente ?? c.nome ?? '—')}</div>
+            <div class="ka-client-cpf">${esc(c.cpf_cnpj ?? '—')} · <span style="color:${c.status==='ATIVO'?'var(--success)':'var(--danger)'}">${esc(c.status ?? '—')}</span></div>
           </div>
         </div>`;
       }).join('');
@@ -212,9 +204,6 @@
         renderClientes(clientes?.data ?? clientes ?? []);
       } catch {
         document.getElementById('demoBanner').style.display = 'flex';
-        renderResumo(MOCK.resumo);
-        renderVendas(MOCK.vendas);
-        renderClientes(MOCK.clientes);
       }
     }
     init();

@@ -2,7 +2,7 @@ const request = require('supertest');
 const mysql = require('mysql2/promise');
 const { app, dbReady } = require('../server');
 
-let tokenAdmin, token, idProduto, idCliente, idFuncionario, idUsuarioVendas, pool;
+let tokenAdmin, token, idProduto, idCliente, idFuncionario, idUsuarioVendas, pool, idForma;
 
 beforeAll(async () => {
   await dbReady;
@@ -29,7 +29,7 @@ beforeAll(async () => {
   // Produto nasce com saldo_atual=0 — dá entrada via Ajuste de Estoque (único jeito de
   // definir estoque hoje, tanto na criação quanto depois).
   await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${tokenAdmin}`)
-    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100 });
+    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100, motivo: 'INVENTARIO' });
 
   const cliente = await request(app).post('/api/clientes').set('Authorization', `Bearer ${tokenAdmin}`)
     .send({
@@ -46,6 +46,10 @@ beforeAll(async () => {
       telefone: '11987654321', data_nascimento: '1990-01-01', data_contratado: '2020-01-01',
     });
   idFuncionario = func.body.id_funcionario;
+  // Venda exige forma (à vista) ou condição (a prazo) de pagamento.
+  const forma = await request(app).post('/api/formas-pagamento').set('Authorization', `Bearer ${tokenAdmin}`)
+    .send({ forma_pagamento: 'Dinheiro estoque_venda Jest' });
+  idForma = forma.body.id_forma_pagamento;
 });
 
 afterAll(async () => {
@@ -59,7 +63,7 @@ afterAll(async () => {
 describe('Ajuste de estoque', () => {
   test('entrada de estoque incrementa o saldo', async () => {
     const res = await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 10 });
+      .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 10, motivo: 'INVENTARIO' });
     expect(res.status).toBe(200);
     const consulta = await request(app).get(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${tokenAdmin}`);
     expect(parseFloat(consulta.body.saldo_atual)).toBe(110);
@@ -67,7 +71,7 @@ describe('Ajuste de estoque', () => {
 
   test('saída maior que o saldo é bloqueada (trigger do banco)', async () => {
     const res = await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ id_produto: idProduto, tipo_movimento: 'SAIDA', quantidade: 99999 });
+      .send({ id_produto: idProduto, tipo_movimento: 'SAIDA', quantidade: 99999, motivo: 'PERDA' });
     expect(res.status).toBe(400);
   });
 });
@@ -77,7 +81,7 @@ describe('Venda: decremento e cancelamento (estorno) de estoque', () => {
 
   test('criar venda decrementa o estoque', async () => {
     const res = await request(app).post('/api/vendas').set('Authorization', `Bearer ${token}`).send({
-      venda: { id_cliente: idCliente, id_funcionario: idFuncionario, status: 'CONFIRMADA', valor_bruto: 50, valor_desconto: 0, valor_frete: 0, valor_total: 50 },
+      venda: { id_cliente: idCliente, id_funcionario: idFuncionario, id_forma_pagamento: idForma, status: 'CONFIRMADA', valor_bruto: 50, valor_desconto: 0, valor_frete: 0, valor_total: 50 },
       itens: [{ id_produto: idProduto, quantidade: 5, preco_unitario_aplicado: 10, valor_desconto: 0 }],
     });
     expect(res.status).toBe(201);
@@ -88,7 +92,7 @@ describe('Venda: decremento e cancelamento (estorno) de estoque', () => {
   });
 
   test('cancelar a venda estorna o estoque de volta', async () => {
-    const cancelar = await request(app).post(`/api/vendas/${idVenda}/cancelar`).set('Authorization', `Bearer ${tokenAdmin}`);
+    const cancelar = await request(app).post(`/api/vendas/${idVenda}/cancelar`).set('Authorization', `Bearer ${tokenAdmin}`).send({ motivo: 'Cancelamento de teste' });
     expect(cancelar.status).toBe(200);
 
     const consulta = await request(app).get(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${tokenAdmin}`);
@@ -96,7 +100,7 @@ describe('Venda: decremento e cancelamento (estorno) de estoque', () => {
   });
 
   test('cancelar a mesma venda de novo é bloqueado', async () => {
-    const res = await request(app).post(`/api/vendas/${idVenda}/cancelar`).set('Authorization', `Bearer ${tokenAdmin}`);
+    const res = await request(app).post(`/api/vendas/${idVenda}/cancelar`).set('Authorization', `Bearer ${tokenAdmin}`).send({ motivo: 'Cancelamento de teste' });
     expect(res.status).toBe(400);
   });
 

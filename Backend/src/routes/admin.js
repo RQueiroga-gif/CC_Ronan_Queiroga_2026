@@ -6,6 +6,8 @@ const env = require('../config/env');
 const { requirePerfil } = require('../middleware/auth');
 const { strictLimiter } = require('../middleware/rateLimiters');
 
+const { auditar } = require('../services/auditoria');
+
 const router = express.Router();
 
 // Backup sob demanda: baixa um dump .sql completo do banco atual. Não existe rota de
@@ -20,6 +22,9 @@ router.get('/api/admin/backup', requirePerfil(['ADMIN']), strictLimiter, (req, r
     '-h', env.DB_HOST, '-P', String(env.DB_PORT), '-u', env.DB_USER,
     '--routines', '--triggers', '--single-transaction', env.DB_NAME,
   ];
+  // O dump contém dados pessoais e hashes de senha: quem baixou fica na auditoria.
+  auditar(null, { entidade: 'sistema', id_registro: 0, campo: 'backup', depois: filename, req })
+    .catch((err) => console.error('[auditoria] backup:', err.message));
   const child = spawn('mysqldump', args, {
     env: { ...process.env, MYSQL_PWD: env.DB_PASSWORD },
   });

@@ -40,7 +40,7 @@
       <span id="contador"></span>
       <button class="btn btn-secondary" onclick="carregarLogs()">&#8635; Atualizar</button>
       <button class="btn btn-secondary" onclick="exportarCSV()">&#8595; Exportar CSV</button>
-      <button class="btn btn-danger" id="btnLimpar" onclick="limparLogs()">Limpar</button>
+      <!-- Logs não são apagados manualmente (retenção automática por tempo) — governança/antifraude. -->
     </div>
   </div>
 
@@ -107,12 +107,6 @@
   async function iniciarPagina() {
     if (!token()) { document.body.innerHTML = '<div style="padding:40px;text-align:center;font-size:1.1rem">Sessão expirada — faça login no sistema principal.</div>'; return; }
     await carregarLogs();
-    // Ocultar botão Limpar se não for ADMIN
-    try {
-      const r = await fetch(`${API}/auth/profile`, { headers: { Authorization: `Bearer ${token()}` } });
-      const d = await r.json();
-      if (d?.user?.perfil !== 'ADMIN') { const b = document.getElementById('btnLimpar'); if(b) b.style.display='none'; }
-    } catch {}
   }
 
   async function carregarLogs(offsetOverride) {
@@ -215,12 +209,6 @@
       });
   }
 
-  async function limparLogs() {
-    if (!confirm('Apagar TODOS os logs permanentemente? Esta ação não pode ser desfeita.')) return;
-    await fetch(`${API}/api/logs`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
-    state.offset = 0;
-    carregarLogs();
-  }
 </script>
 </body>
 </html>

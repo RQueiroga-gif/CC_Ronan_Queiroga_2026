@@ -10,7 +10,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
-      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, caixa: true },
+      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, compras: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
       sistema:    { colaboradores: true, relatorios: true, usuarios: true },
     },
@@ -21,7 +21,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: true, produtos: true, localidades: true },
-      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, caixa: true },
+      operacoes:  { vendas: true, estoque: true, orcamentos: true, pedidosCompra: true, compras: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
       sistema:    { colaboradores: true, relatorios: true, usuarios: false },
     },
@@ -31,7 +31,6 @@ const KANEKO_PERMISSIONS = {
     dashboards: ['financeiro'],
     topbar: {
       dashboard:  true,
-      operacoes:  { caixa: true },
       financeiro: { contasPagar: true, contasReceber: true, condicoesPagamento: true },
     },
     homeSlug: 'financeiro',
@@ -41,7 +40,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: false, fornecedores: true, produtos: true },
-      operacoes:  { estoque: true, vendas: false },
+      operacoes:  { estoque: true, compras: true, vendas: false },
     },
     homeSlug: 'estoque',
   },
@@ -50,7 +49,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: false, produtos: false },
-      operacoes:  { vendas: true, estoque: false, orcamentos: true, caixa: true },
+      operacoes:  { vendas: true, estoque: false, orcamentos: true },
     },
     homeSlug: 'atendimento',
   },
@@ -59,7 +58,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: false, fornecedores: true, produtos: true },
-      operacoes:  { pedidosCompra: true, estoque: true, vendas: false, orcamentos: false },
+      operacoes:  { pedidosCompra: true, compras: true, estoque: true, vendas: false, orcamentos: false },
     },
     homeSlug: 'estoque',
   },
@@ -68,7 +67,7 @@ const KANEKO_PERMISSIONS = {
     topbar: {
       dashboard:  true,
       cadastros:  { clientes: true, fornecedores: false, produtos: true },
-      operacoes:  { orcamentos: true, vendas: true, pedidosCompra: false, estoque: false, caixa: true },
+      operacoes:  { orcamentos: true, vendas: true, pedidosCompra: false, estoque: false },
     },
     homeSlug: 'geral',
   },

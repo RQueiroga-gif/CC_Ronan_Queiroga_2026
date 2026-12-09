@@ -2,7 +2,7 @@ const request = require('supertest');
 const mysql = require('mysql2/promise');
 const { app, dbReady } = require('../server');
 
-let token, idProduto, idCliente, idFuncionario, pool;
+let token, idProduto, idCliente, idFuncionario, pool, idForma;
 
 beforeAll(async () => {
   await dbReady;
@@ -16,11 +16,11 @@ beforeAll(async () => {
   await pool.query("INSERT IGNORE INTO unidades_medida (sigla, descricao) VALUES ('UN','Unidade')");
 
   const produto = await request(app).post('/api/produtos').set('Authorization', `Bearer ${token}`)
-    .send({ produto: 'Produto Relatorio Jest', unidade: 'UN', preco_venda: 20, custo_medio: 10, estoque_minimo: 5 });
+    .send({ produto: 'Produto Relatorio Jest', unidade: 'UN', preco_venda: 5000, custo_medio: 10, estoque_minimo: 5 });
   idProduto = produto.body.id_produto;
   // Produto nasce com saldo_atual=0 — dá entrada via Ajuste de Estoque.
   await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${token}`)
-    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100 });
+    .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 100, motivo: 'INVENTARIO' });
 
   const cliente = await request(app).post('/api/clientes').set('Authorization', `Bearer ${token}`)
     .send({
@@ -37,6 +37,10 @@ beforeAll(async () => {
       telefone: '11987654321', data_nascimento: '1990-01-01', data_contratado: '2020-01-01',
     });
   idFuncionario = func.body.id_funcionario;
+  // Venda exige forma (à vista) ou condição (a prazo) de pagamento.
+  const forma = await request(app).post('/api/formas-pagamento').set('Authorization', `Bearer ${token}`)
+    .send({ forma_pagamento: 'Dinheiro relatorios Jest' });
+  idForma = forma.body.id_forma_pagamento;
 
   const usuarioVendas = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`)
     .send({ login: 'teste_rel_jest', senha: 'Teste1234', perfil: 'VENDAS' });
@@ -44,8 +48,8 @@ beforeAll(async () => {
   const tokenVendas = loginVendas.body.token;
 
   await request(app).post('/api/vendas').set('Authorization', `Bearer ${tokenVendas}`).send({
-    venda: { id_cliente: idCliente, id_funcionario: idFuncionario, status: 'CONFIRMADA', valor_bruto: 40, valor_desconto: 0, valor_frete: 0, valor_total: 40 },
-    itens: [{ id_produto: idProduto, quantidade: 2, preco_unitario_aplicado: 20, valor_desconto: 0 }],
+    venda: { id_cliente: idCliente, id_funcionario: idFuncionario, id_forma_pagamento: idForma, status: 'CONFIRMADA', valor_bruto: 10000, valor_desconto: 0, valor_frete: 0, valor_total: 10000 },
+    itens: [{ id_produto: idProduto, quantidade: 2, preco_unitario_aplicado: 5000, valor_desconto: 0 }],
   });
 
   await request(app).delete(`/api/usuarios/${usuarioVendas.body.id_usuario}`).set('Authorization', `Bearer ${token}`).send({ senha: 'admin_teste_123' });
@@ -58,6 +62,7 @@ afterAll(async () => {
   await pool.end();
 });
 
+// Valor alto: o relatório traz só o top 10 do dia e outras suítes vendem no mesmo banco.
 test('relatório de vendas agrega top produtos, clientes e vendedores no período', async () => {
   // Data local (não UTC) — a venda é gravada com CURRENT_TIMESTAMP no fuso do servidor MySQL,
   // então o filtro de data também precisa ser no fuso local para não desalinhar perto da meia-noite UTC.
@@ -69,11 +74,11 @@ test('relatório de vendas agrega top produtos, clientes e vendedores no períod
 
   const produto = res.body.top_produtos.find((p) => p.id_produto === idProduto);
   expect(produto).toBeTruthy();
-  expect(parseFloat(produto.valor_total)).toBeCloseTo(40, 2);
+  expect(parseFloat(produto.valor_total)).toBeCloseTo(10000, 2);
 
   const cliente = res.body.top_clientes.find((c) => c.id_cliente === idCliente);
   expect(cliente).toBeTruthy();
-  expect(parseFloat(cliente.valor_total)).toBeCloseTo(40, 2);
+  expect(parseFloat(cliente.valor_total)).toBeCloseTo(10000, 2);
 
   const vendedor = res.body.vendas_por_vendedor.find((v) => v.id_funcionario === idFuncionario);
   expect(vendedor).toBeTruthy();

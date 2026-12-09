@@ -14,7 +14,10 @@ module.exports = async function globalSetup() {
   }
 
   const schemaPath = path.resolve(__dirname, '../BD_completo_Kaneko.sql');
-  const sql = fs.readFileSync(schemaPath, 'utf8').replace(/bd_kaneko_completo/g, DB_NAME);
+  // O .sql não apaga nada (é seguro rodar por engano contra um banco real) — então quem
+  // recria o banco de TESTE do zero é o próprio setup, e só ele (DB_NAME já validado acima).
+  const sql = `DROP DATABASE IF EXISTS \`${DB_NAME}\`;\n` +
+    fs.readFileSync(schemaPath, 'utf8').replace(/bd_kaneko_completo/g, DB_NAME);
 
   const args = ['-h', DB_HOST || '127.0.0.1', '-P', String(DB_PORT || 3306), '-u', DB_USER || 'root'];
   if (DB_PASSWORD) args.push(`-p${DB_PASSWORD}`);

@@ -46,12 +46,20 @@ function sendError(res, err, status = 500) {
     if (/email/i.test(m))        campo = 'E-mail';
     if (/codigo_barras/i.test(m)) campo = 'Código de barras';
     if (/placa/i.test(m))        campo = 'Placa do veículo';
+    if (/uk_marca/i.test(m))     campo = 'Marca';
+    if (/notasfiscaleletronica\.PRIMARY|uk_compra_nota/i.test(m)) campo = 'Nota fiscal (número/série/modelo) deste fornecedor';
+    if (/uk_nfe_chave_acesso/i.test(m)) campo = 'Chave de acesso da nota fiscal';
     return res.status(409).json({ error: `${campo} já cadastrado` });
   }
   if (err.code === 'ER_NO_REFERENCED_ROW_2')
     return res.status(400).json({ error: 'Referência inválida: registro relacionado não encontrado' });
   if (err.code === 'ER_ROW_IS_REFERENCED_2')
     return res.status(409).json({ error: 'Não é possível remover: registro em uso por outros dados' });
+  // Regra de integridade do schema (CHECK) — ex.: número de nota fora da faixa, alíquota > 100.
+  if (err.code === 'ER_CHECK_CONSTRAINT_VIOLATED') {
+    const regra = (/constraint '([^']+)'/i.exec(err.message) || [])[1];
+    return res.status(400).json({ error: `Dados inválidos: violação da regra ${regra || 'de integridade'}` });
+  }
   if (err.sqlState === '45000')
     return res.status(400).json({ error: err.message });
   // Loga o stack COMPLETO no servidor mesmo em produção — é exatamente a informação

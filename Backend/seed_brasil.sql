@@ -192,6 +192,29 @@ INSERT IGNORE INTO cargos (cargo, descricao) VALUES
   ('Coordenador',               'Coordenação de equipes e projetos'),
   ('Diretor',                   'Direção e tomada de decisão estratégica');
 
+-- Unidades de medida — Produtos.undProd tem FK para esta tabela, então sem estas linhas
+-- nenhum produto pode ser cadastrado. O formulário de produto lista o que estiver aqui.
+INSERT IGNORE INTO unidades_medida (sigla, descricao) VALUES
+  ('UN', 'Unidade'), ('PC', 'Peça'), ('CX', 'Caixa'), ('PCT', 'Pacote'), ('DZ', 'Dúzia'),
+  ('KG', 'Quilograma'), ('G', 'Grama'), ('LT', 'Litro'), ('ML', 'Mililitro'),
+  ('MT', 'Metro'), ('M2', 'Metro quadrado');
+
+-- CFOPs mais usados em compras (entrada: 1xxx estadual, 2xxx interestadual) e vendas (saída)
+INSERT IGNORE INTO cfop (cfop, descricao, tipo) VALUES
+  ('1101', 'Compra para industrialização ou produção rural', 'ENTRADA'),
+  ('1102', 'Compra para comercialização', 'ENTRADA'),
+  ('1403', 'Compra para comercialização em operação com mercadoria sujeita ao regime de substituição tributária', 'ENTRADA'),
+  ('1556', 'Compra de material para uso ou consumo', 'ENTRADA'),
+  ('2101', 'Compra para industrialização ou produção rural', 'ENTRADA'),
+  ('2102', 'Compra para comercialização', 'ENTRADA'),
+  ('2403', 'Compra para comercialização em operação com mercadoria sujeita ao regime de substituição tributária', 'ENTRADA'),
+  ('2556', 'Compra de material para uso ou consumo', 'ENTRADA'),
+  ('5101', 'Venda de produção do estabelecimento', 'SAIDA'),
+  ('5102', 'Venda de mercadoria adquirida ou recebida de terceiros', 'SAIDA'),
+  ('5405', 'Venda de mercadoria adquirida ou recebida de terceiros em operação com mercadoria sujeita ao regime de substituição tributária, na condição de contribuinte substituído', 'SAIDA'),
+  ('6101', 'Venda de produção do estabelecimento', 'SAIDA'),
+  ('6102', 'Venda de mercadoria adquirida ou recebida de terceiros', 'SAIDA');
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 SELECT 'Seed concluído!' AS status,
