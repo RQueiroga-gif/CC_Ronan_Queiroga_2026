@@ -5,7 +5,7 @@ const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { schemas, FIELDS } = require('../validations/schemas');
-const { asyncHandler, HttpError, paginatedQuery, csvLinha } = require('../utils/http');
+const { asyncHandler, HttpError, paginatedQuery, enviarCsv } = require('../utils/http');
 const { emTransacao } = require('../utils/transacao');
 const { auditar } = require('../services/auditoria');
 const { exigirMotivo } = require('../config/governanca');
@@ -19,14 +19,10 @@ const router = express.Router();
 const LER_VENDAS = requirePerfil(['ATENDENTE','SUPERVISOR','VENDAS','FINANCEIRO'], ['operacoes:vendas','financeiro:contasReceber']);
 
 router.get('/api/vendas/export.csv', requirePerfil(['SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {
-  const [rows] = await db.pool.query(
+  const [rows, fields] = await db.pool.query(
     `SELECT v.*, c.cliente FROM vendas v JOIN clientes c ON c.id_cliente = v.id_cliente ORDER BY v.id_venda`
   );
-  const header = Object.keys(rows[0] || {}).join(',') + '\n';
-  const csv = rows.map(csvLinha).join('\n');
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="vendas.csv"');
-  res.send(header + csv);
+  enviarCsv(res, 'vendas.csv', fields, rows);
 }));
 
 router.get('/api/vendas/export.xlsx', requirePerfil(['SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {

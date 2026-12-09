@@ -79,6 +79,17 @@ function csvLinha(row) {
   return Object.values(row).map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`).join(',');
 }
 
+// Envia um CSV com cabeçalho mesmo quando não há linhas (antes, tabela vazia gerava um
+// arquivo em branco) e com BOM UTF-8 — sem ele o Excel abre acentos como "SÃ£o Paulo".
+// `fields` é o 2º retorno do mysql2 (pool.query) e dá os nomes das colunas.
+function enviarCsv(res, filename, fields, rows) {
+  const header = fields.map((f) => f.name).join(',');
+  const corpo = rows.map(csvLinha).join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(`\uFEFF${header}\n${corpo}`);
+}
+
 function buildUpdate(body, allowed) {
   const entries = Object.entries(body).filter(([k]) => allowed.includes(k));
   if (!entries.length) return null;
@@ -100,4 +111,4 @@ async function paginatedQuery(table, cols, searchFields, search, orderBy, page, 
   return { rows, total };
 }
 
-module.exports = { asyncHandler, HttpError, dataLocalISO, sendError, buildUpdate, paginatedQuery, csvLinha };
+module.exports = { asyncHandler, HttpError, dataLocalISO, sendError, buildUpdate, paginatedQuery, csvLinha, enviarCsv };

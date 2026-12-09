@@ -3,7 +3,7 @@
 const express = require('express');
 const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
-const { asyncHandler, csvLinha } = require('../utils/http');
+const { asyncHandler, enviarCsv } = require('../utils/http');
 const { enviarExcel } = require('../utils/excel');
 
 const router = express.Router();
@@ -65,14 +65,10 @@ router.delete('/api/logs', (req, res) => res.status(405).json({
 }));
 
 router.get('/api/logs/export.csv', requirePerfil(['SUPERVISOR']), asyncHandler(async (req, res) => {
-  const [rows] = await db.pool.query(
+  const [rows, fields] = await db.pool.query(
     'SELECT id,tipo,nivel,metodo,rota,status_code,duracao_ms,usuario,ip,mensagem,data_inclusao FROM logs ORDER BY id DESC LIMIT 10000'
   );
-  const header = 'id,tipo,nivel,metodo,rota,status_code,duracao_ms,usuario,ip,mensagem,data_inclusao\n';
-  const csv = rows.map(csvLinha).join('\n');
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="logs.csv"');
-  res.send(header + csv);
+  enviarCsv(res, 'logs.csv', fields, rows);
 }));
 
 router.get('/api/logs/export.xlsx', requirePerfil(['SUPERVISOR']), asyncHandler(async (req, res) => {

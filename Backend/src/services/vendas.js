@@ -82,7 +82,7 @@ async function registrarVenda(conn, { vendaData, itens, user, precosFixos = null
     // Produto com baixa dada (INATIVO) não é vendido — antes a API aceitava.
     if (prod.status !== 'ATIVO') throw new HttpError(400, `"${prod.produto}" está inativo e não pode ser vendido`);
     if (parseFloat(prod.saldo_atual) < qtdTotal)
-      throw new HttpError(400, `Estoque insuficiente para "${prod.produto}". Disponível: ${prod.saldo_atual}`);
+      throw new HttpError(400, `Estoque insuficiente para "${prod.produto}". Disponível: ${Number(prod.saldo_atual).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}`);
     // Preço de venda não é obrigatório no cadastro (o produto pode nascer pela compra), mas
     // nunca é vendido de graça por engano.
     const preco = parseFloat(prod.preco_venda) || 0;

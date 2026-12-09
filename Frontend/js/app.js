@@ -774,6 +774,12 @@ function formatCurrency(v) {
   return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+// Quantidades vêm do banco como DECIMAL com 3 casas ("20.000") — exibidas cruas, viravam
+// "vinte mil" para quem lê em pt-BR. Mostra só as casas que existem: 20, 1,5, 0,25.
+function formatQtd(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+}
+
 // Data "AAAA-MM-DD" (coluna DATE) como meia-noite LOCAL. new Date("AAAA-MM-DD") seria meia-noite
 // UTC — no Brasil, 21h do dia anterior: uma conta vencendo hoje apareceria como vencida.
 function _dataLocal(v) {
@@ -1558,7 +1564,8 @@ function renderizarDashboard() {
   const metricsEl     = document.getElementById('dashMetrics');
   const ticketMedio   = totalVendas > 0 ? totalFaturamento / totalVendas : 0;
   const pctCrit       = totalProdutos > 0 ? Math.round((criticos / totalProdutos) * 100) : 0;
-  const totalCli      = paginacao.clientes?.total || appState.clientes?.length || '—';
+  // Zero clientes é um número válido — antes caía no '—' e parecia dado faltando.
+  const totalCli      = r ? parseInt(r.total_clientes || 0) : (paginacao.clientes?.total ?? appState.clientes?.length ?? 0);
   const recPendentes  = r?.contas_receber_pendentes;
   const totalReceber  = recPendentes ? parseFloat(recPendentes.total || 0) : null;
   const qtdReceber    = recPendentes ? parseInt(recPendentes.qtd || 0) : null;
@@ -2280,7 +2287,7 @@ function renderizarProdutosTabela() {
       <td>${escapeHtml(p.unidade||'—')}</td>
       <td>${formatCurrency(p.preco_venda)}</td>
       <td><span class="status ${cls}" style="font-size:.75rem;padding:.2rem .5rem">${escapeHtml(String(s))}</span></td>
-      <td>${escapeHtml(String(p.estoque_minimo||0))}</td>
+      <td>${formatQtd(p.estoque_minimo)}</td>
       <td>${escapeHtml(p.status||'ATIVO')}</td>
     </tr>`;
   }).join('');
@@ -4263,8 +4270,8 @@ async function mostrarMovimentosEstoque(id_produto) {
                 <td style="white-space:nowrap">${formatDate(m.data_inclusao)}</td>
                 <td><span class="status ${cls}" style="font-size:.72rem;padding:.15rem .45rem">${escapeHtml(m.tipo_movimento)}</span></td>
                 <td>${escapeHtml(m.origem || '—')}</td>
-                <td style="font-weight:600;color:var(--${cls === 'danger' ? 'danger' : 'success'})">${qty}${escapeHtml(String(m.quantidade))}</td>
-                <td>${m.saldo_apos != null ? escapeHtml(String(parseFloat(m.saldo_apos))) : '—'}</td>
+                <td style="font-weight:600;color:var(--${cls === 'danger' ? 'danger' : 'success'})">${qty}${formatQtd(m.quantidade)}</td>
+                <td>${m.saldo_apos != null ? formatQtd(m.saldo_apos) : '—'}</td>
                 <td>${m.custo_unitario ? formatCurrency(m.custo_unitario) : '—'}</td>
                 <td>${m.motivo ? escapeHtml(m.motivo + (m.observacao ? ` — ${m.observacao}` : '')) : (m.id_compra ? `Compra #${m.id_compra}` : m.id_venda ? `Venda #${m.id_venda}` : '—')}</td>
                 <td>${escapeHtml(m.usuario || '—')}</td>
@@ -4373,8 +4380,8 @@ function editarProduto(id_produto) {
       ${selectEdit('Unidade', 'ep_undProd', _opcoesUnidades(p.unidade), p.unidade, true)}
       ${campoEdit('Preço de Venda', 'ep_precoVenda', p.preco_venda, 'number', 'min="0" step="0.01"')}
       ${campoEdit('Custo Médio (calculado pelas compras)', 'ep_custoMedio', p.custo_medio, 'number', 'readonly disabled')}
-      ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number', 'required')}
-      ${campoEdit('Estoque Atual', 'ep_saldoAtual', p.saldo_atual, 'number', 'readonly disabled')}
+      ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', parseFloat(p.estoque_minimo || 0), 'number', 'required min="0" step="any"')}
+      ${campoEdit('Estoque Atual', 'ep_saldoAtual', parseFloat(p.saldo_atual || 0), 'number', 'readonly disabled')}
       ${selectEdit('Status', 'ep_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], p.status)}
     </div>
     <p style="font-size:.8rem;color:var(--muted);margin-top:8px">O estoque atual é somente leitura aqui — puxado direto do módulo de Estoque. Para ajustar o saldo use a função <strong>Ajuste de Estoque</strong>.</p>`;
@@ -5942,7 +5949,7 @@ async function _carregarListaNotificacoes() {
     const stockAlerts = criticos.slice(0, 5).map(p => ({
       id: null, tipo: 'ESTOQUE', lida: 0,
       titulo: 'Estoque crítico',
-      mensagem: `${p.produto}: ${p.saldo_atual} unid. (mín: ${p.estoque_minimo})`,
+      mensagem: `${p.produto}: ${formatQtd(p.saldo_atual)} unid. (mín: ${formatQtd(p.estoque_minimo)})`,
       criado_em: null,
     }));
 
