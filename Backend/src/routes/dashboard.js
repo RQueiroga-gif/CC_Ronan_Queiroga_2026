@@ -15,7 +15,12 @@ router.get('/api/dashboard/resumo', asyncHandler(async (req, res) => {
       (SELECT COUNT(*) FROM fornecedores WHERE status = 'ATIVO')       AS total_fornecedores,
       (SELECT COUNT(*) FROM funcionarios WHERE status = 'ATIVO')       AS total_funcionarios,
       (SELECT COUNT(*) FROM vendas WHERE ${SQL_VENDA_VALIDA()})           AS total_vendas,
-      (SELECT COALESCE(SUM(valor_total),0) FROM vendas WHERE ${SQL_VENDA_VALIDA()}) AS faturamento_total,
+      (SELECT COALESCE(SUM(valor_total),0) FROM vendas WHERE ${SQL_VENDA_VALIDA()}) AS faturamento_bruto,
+      (SELECT COALESCE(SUM(i.valor),0)
+         FROM itens_devolucao_venda i
+         JOIN devolucoes_venda d ON d.id_devolucao = i.id_devolucao
+         JOIN vendas v ON v.id_venda = d.id_venda
+        WHERE ${SQL_VENDA_VALIDA('v')})                                    AS devolucoes_total,
       (SELECT COALESCE(SUM(saldo_atual),0) FROM vw_produtos WHERE status = 'ATIVO')  AS total_estoque,
       (SELECT COUNT(*) FROM vw_produtos WHERE saldo_atual <= estoque_minimo AND status = 'ATIVO') AS produtos_criticos
   `);
@@ -54,8 +59,16 @@ router.get('/api/dashboard/resumo', asyncHandler(async (req, res) => {
     LIMIT 6
   `);
 
+  // Faturamento exibido nos painéis é o LÍQUIDO de devoluções — mesmo critério da receita
+  // líquida do DRE (que soma os itens devolvidos). O bruto segue disponível à parte.
+  const faturamentoBruto = parseFloat(totais.faturamento_bruto);
+  const devolucoesTotal  = parseFloat(totais.devolucoes_total);
+
   res.json({
     ...totais,
+    faturamento_bruto: faturamentoBruto,
+    devolucoes_total: devolucoesTotal,
+    faturamento_total: Math.round((faturamentoBruto - devolucoesTotal) * 100) / 100,
     ultimas_vendas: ultimasVendas,
     lista_produtos_criticos: produtosCriticos,
     contas_pagar_pendentes: contasPendentes[0],
