@@ -222,6 +222,7 @@ function kanekoFiltrarTopnavPrincipal() {
     'menu-link-clientes':        kanekoTemTopbar(perfil, 'cadastros',  'clientes'),
     'menu-link-orcamentos':      kanekoTemTopbar(perfil, 'operacoes',  'orcamentos'),
     'menu-link-pedidosCompra':   kanekoTemTopbar(perfil, 'operacoes',  'pedidosCompra'),
+    'menu-link-compras':         kanekoTemTopbar(perfil, 'operacoes',  'compras'),
     'menu-link-pedidos':         kanekoTemTopbar(perfil, 'operacoes',  'vendas'),
   };
 

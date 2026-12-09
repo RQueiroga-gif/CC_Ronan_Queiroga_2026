@@ -6,6 +6,7 @@ const { requirePerfil } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { schemas } = require('../validations/schemas');
 const { asyncHandler } = require('../utils/http');
+const { SQL_VENDA_VALIDA } = require('../config/governanca');
 
 const router = express.Router();
 
@@ -14,7 +15,7 @@ async function _calcularProgresso(tipo, inicio, fim) {
     if (tipo === 'FATURAMENTO') {
       const [[r]] = await db.pool.query(
         `SELECT COALESCE(SUM(valor_total),0) AS valor FROM vendas
-         WHERE status IN ('CONFIRMADA','FATURADA') AND DATE(data_venda) BETWEEN ? AND ?`,
+         WHERE ${SQL_VENDA_VALIDA()} AND DATE(data_venda) BETWEEN ? AND ?`,
         [inicio, fim]
       );
       return parseFloat(r.valor);
@@ -22,7 +23,7 @@ async function _calcularProgresso(tipo, inicio, fim) {
     if (tipo === 'VENDAS') {
       const [[r]] = await db.pool.query(
         `SELECT COUNT(*) AS valor FROM vendas
-         WHERE status != 'CANCELADA' AND DATE(data_venda) BETWEEN ? AND ?`,
+         WHERE ${SQL_VENDA_VALIDA()} AND DATE(data_venda) BETWEEN ? AND ?`,
         [inicio, fim]
       );
       return parseFloat(r.valor);
@@ -37,7 +38,7 @@ async function _calcularProgresso(tipo, inicio, fim) {
     }
     if (tipo === 'ESTOQUE') {
       const [[r]] = await db.pool.query(
-        `SELECT COUNT(*) AS valor FROM produtos
+        `SELECT COUNT(*) AS valor FROM vw_produtos
          WHERE saldo_atual >= estoque_minimo AND status = 'ATIVO'`
       );
       return parseFloat(r.valor);

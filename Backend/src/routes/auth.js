@@ -257,6 +257,10 @@ router.post('/auth/refresh', requireAuth, authActionLimiter, asyncHandler(async 
 // o código a cada vez (ver /auth/login e /auth/login/2fa acima).
 router.post('/auth/2fa/setup', requireAuth, authActionLimiter, asyncHandler(async (req, res) => {
   if (!req.user.id_usuario) return res.status(400).json({ error: '2FA não se aplica ao usuário administrador do .env' });
+  // Com 2FA ATIVO, gerar outro segredo trocaria o autenticador da conta só com a sessão
+  // (quem roubasse o token passaria a controlar o 2FA). Precisa desativar antes, com senha.
+  const [[atual]] = await db.pool.query('SELECT two_factor_enabled FROM usuarios WHERE id_usuario = ?', [req.user.id_usuario]);
+  if (atual?.two_factor_enabled) return res.status(409).json({ error: '2FA já está ativo — desative-o (confirmando a senha) antes de configurar outro autenticador' });
   const secret = authenticator.generateSecret();
   await db.pool.query('UPDATE usuarios SET two_factor_secret = ? WHERE id_usuario = ?', [secret, req.user.id_usuario]);
   const otpauth = authenticator.keyuri(req.user.login, 'RQShop', secret);
@@ -281,6 +285,12 @@ router.post('/auth/2fa/confirmar', requireAuth, authActionLimiter, asyncHandler(
 
 router.post('/auth/2fa/desativar', requireAuth, authActionLimiter, asyncHandler(async (req, res) => {
   if (!req.user.id_usuario) return res.status(400).json({ error: '2FA não se aplica ao usuário administrador do .env' });
+  // Desligar o 2FA exige a senha atual — antes bastava a sessão, e um token roubado tirava a
+  // proteção da conta.
+  const { senha } = req.body || {};
+  if (!senha) return res.status(400).json({ error: 'Confirme sua senha para desativar o 2FA' });
+  const [[u]] = await db.pool.query('SELECT senha_hash FROM usuarios WHERE id_usuario = ?', [req.user.id_usuario]);
+  if (!u || !(await bcrypt.compare(senha, u.senha_hash))) return res.status(401).json({ error: 'Senha incorreta' });
   await db.pool.query(
     'UPDATE usuarios SET two_factor_enabled = FALSE, two_factor_secret = NULL, token_version = token_version + 1 WHERE id_usuario = ?',
     [req.user.id_usuario]

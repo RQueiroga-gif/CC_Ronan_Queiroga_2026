@@ -2,9 +2,12 @@ const request = require('supertest');
 const mysql = require('mysql2/promise');
 const { app, dbReady } = require('../server');
 
+// Venda à vista: NF-e de saída automática e cancelamento refletido na nota.
+// (O módulo de caixa foi removido — antes este arquivo era caixa.test.js.)
+
 beforeAll(async () => { await dbReady; });
 
-describe('Módulo de Caixa', () => {
+describe('Venda e NF-e de saída', () => {
   let tokenAdmin;
 
   beforeAll(async () => {
@@ -12,57 +15,9 @@ describe('Módulo de Caixa', () => {
     tokenAdmin = login.body.token;
   });
 
-  test('abre, registra movimento e fecha um caixa com sucesso', async () => {
-    const aberto = await request(app)
-      .get('/api/caixa/aberto')
-      .set('Authorization', `Bearer ${tokenAdmin}`);
-
-    if (aberto.body.caixa?.status === 'ABERTO') {
-      await request(app)
-        .post('/api/caixa/fechar')
-        .set('Authorization', `Bearer ${tokenAdmin}`)
-        .send({ valor_contado: aberto.body.caixa.valor_atual, observacoes: 'Fechamento de segurança para teste' });
-    }
-
-    const abrir = await request(app)
-      .post('/api/caixa/abrir')
-      .set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ valor_inicial: 100, observacoes: 'Abertura teste' });
-
-    expect(abrir.status).toBe(201);
-    expect(abrir.body.caixa.status).toBe('ABERTO');
-
-    const movimento = await request(app)
-      .post('/api/caixa/movimentos')
-      .set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ tipo: 'ENTRADA', descricao: 'Recebimento teste', valor: 20 });
-
-    expect(movimento.status).toBe(201);
-
-    const resumo = await request(app)
-      .get('/api/caixa/resumo')
-      .set('Authorization', `Bearer ${tokenAdmin}`);
-
-    expect(resumo.status).toBe(200);
-    expect(resumo.body.caixa_aberta).toBeTruthy();
-    expect(resumo.body.valor_atual).toBeGreaterThanOrEqual(120);
-
-    const semValorContado = await request(app)
-      .post('/api/caixa/fechar')
-      .set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ observacoes: 'Sem valor contado' });
-    expect(semValorContado.status).toBe(400);
-
-    const valorEsperado = resumo.body.valor_atual;
-    const fechar = await request(app)
-      .post('/api/caixa/fechar')
-      .set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({ valor_contado: valorEsperado + 5, observacoes: 'Fechamento teste' });
-
-    expect(fechar.status).toBe(200);
-    expect(fechar.body.caixa.status).toBe('FECHADO');
-    expect(Number(fechar.body.caixa.valor_contado)).toBeCloseTo(valorEsperado + 5, 2);
-    expect(Number(fechar.body.caixa.diferenca)).toBeCloseTo(5, 2);
+  test('módulo de caixa removido: as rotas não existem mais', async () => {
+    const r = await request(app).get('/api/caixa/aberto').set('Authorization', `Bearer ${tokenAdmin}`);
+    expect(r.status).toBe(404);
   });
 
   describe('Venda à vista gera NF-e de saída automaticamente', () => {
@@ -97,7 +52,7 @@ describe('Módulo de Caixa', () => {
       idProduto = produto.body.id_produto;
       // Produto nasce com saldo_atual=0 — dá entrada via Ajuste de Estoque.
       await request(app).post('/api/estoque/ajuste').set('Authorization', `Bearer ${tokenAdmin}`)
-        .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 50 });
+        .send({ id_produto: idProduto, tipo_movimento: 'ENTRADA', quantidade: 50, motivo: 'INVENTARIO' });
 
       const cargo = await request(app).post('/api/cargos').set('Authorization', `Bearer ${tokenAdmin}`).send({ cargo: 'Cargo Caixa Jest' });
       idCargo = cargo.body.id_cargo;
@@ -111,17 +66,9 @@ describe('Módulo de Caixa', () => {
       const forma = await request(app).post('/api/formas-pagamento').set('Authorization', `Bearer ${tokenAdmin}`)
         .send({ forma_pagamento: 'Dinheiro Caixa Jest' });
       idFormaPagamento = forma.body.id_forma_pagamento;
-
-      await request(app).post('/api/caixa/abrir').set('Authorization', `Bearer ${tokenAdmin}`)
-        .send({ valor_inicial: 0, observacoes: 'Abertura para teste de NF-e' });
     });
 
     afterAll(async () => {
-      const resumoFinal = await request(app).get('/api/caixa/resumo').set('Authorization', `Bearer ${tokenAdmin}`);
-      if (resumoFinal.body.caixa_aberta) {
-        await request(app).post('/api/caixa/fechar').set('Authorization', `Bearer ${tokenAdmin}`)
-          .send({ valor_contado: resumoFinal.body.valor_atual, observacoes: 'Fechamento final do teste' });
-      }
       await request(app).delete(`/api/produtos/${idProduto}`).set('Authorization', `Bearer ${tokenAdmin}`).send({ senha: 'admin_teste_123' });
       await request(app).delete(`/api/clientes/${idCliente}`).set('Authorization', `Bearer ${tokenAdmin}`);
       await request(app).delete(`/api/funcionarios/${idFuncionario}`).set('Authorization', `Bearer ${tokenAdmin}`);
@@ -141,6 +88,7 @@ describe('Módulo de Caixa', () => {
         });
 
       expect(venda.status).toBe(201);
+      expect(venda.body).not.toHaveProperty('aviso_caixa');
       expect(venda.body.id_nfe).toBeTruthy();
       expect(venda.body.numero_nfe).toBeTruthy();
 
@@ -152,7 +100,7 @@ describe('Módulo de Caixa', () => {
 
       const cancelar = await request(app)
         .post(`/api/vendas/${venda.body.id_venda}/cancelar`)
-        .set('Authorization', `Bearer ${tokenAdmin}`);
+        .set('Authorization', `Bearer ${tokenAdmin}`).send({ motivo: 'Cancelamento de teste' });
       expect(cancelar.status).toBe(200);
 
       const detalheCancelado = await request(app)

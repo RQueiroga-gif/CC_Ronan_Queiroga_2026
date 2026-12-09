@@ -83,7 +83,7 @@
   <div class="app">
     <main class="main">
 
-      <div id="demoBanner" class="ke-demo-banner">⚠ Dados de demonstração — API não disponível</div>
+      <div id="demoBanner" class="ke-demo-banner">⚠ Não foi possível carregar os dados (servidor indisponível ou sem permissão). Nenhum valor é exibido para não induzir a erro.</div>
 
       <!-- KPI Cards -->
       <div class="ke-grid">
@@ -141,7 +141,17 @@
 
   <script>
     const FMT = v => Number(v ?? 0).toLocaleString('pt-BR');
-    const DT  = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
+    // Escapa texto vindo do banco antes de pôr no HTML (nome de cliente/produto/fornecedor):
+    // sem isto, um cadastro com HTML no nome executava script no navegador de quem abrisse o
+    // dashboard (XSS armazenado — a CSP permite inline).
+    const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    // Datas "AAAA-MM-DD" como dia local (new Date("AAAA-MM-DD") é UTC e mostrava o dia anterior).
+    const DT = v => {
+      if (!v) return '—';
+      const s = String(v);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0,4), +s.slice(5,7) - 1, +s.slice(8,10)) : new Date(s);
+      return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+    };
 
     function stockBadge(saldo, minimo) {
       if (!saldo || saldo <= 0) return '<span class="ke-badge ke-badge-zero">ZERADO</span>';
@@ -150,23 +160,6 @@
       return '<span class="ke-badge ke-badge-ok">OK</span>';
     }
 
-    const MOCK = {
-      resumo: { total_produtos:148, produtos_criticos:17, total_estoque:4823 },
-      criticos: [
-        { produto:'Teclado Mecânico RGB', saldo_atual:2, estoque_minimo:10 },
-        { produto:'Mouse Gamer 7200 DPI', saldo_atual:0, estoque_minimo:5  },
-        { produto:'Cabo HDMI 2m',         saldo_atual:1, estoque_minimo:15 },
-        { produto:'Headset USB 7.1',      saldo_atual:3, estoque_minimo:8  },
-        { produto:'Webcam Full HD',        saldo_atual:0, estoque_minimo:6  },
-      ],
-      movimentos: [
-        { produto:'Monitor 24" IPS',      tipo_movimento:'ENTRADA', quantidade:20, data_inclusao:'2026-06-15' },
-        { produto:'Teclado Mecânico RGB', tipo_movimento:'SAIDA',   quantidade:3,  data_inclusao:'2026-06-14' },
-        { produto:'Cadeira Gamer Pro',    tipo_movimento:'ENTRADA', quantidade:5,  data_inclusao:'2026-06-13' },
-        { produto:'Mouse Gamer 7200 DPI', tipo_movimento:'SAIDA',   quantidade:4,  data_inclusao:'2026-06-12' },
-        { produto:'SSD 500GB NVMe',       tipo_movimento:'AJUSTE',  quantidade:10, data_inclusao:'2026-06-11' },
-      ],
-    };
 
     function renderResumo(r, zerados) {
       const total    = Number(r.total_produtos ?? 0);
@@ -191,7 +184,7 @@
       const tb = document.getElementById('kTbCriticos');
       if (!rows?.length) { tb.innerHTML = '<tr><td colspan="4" class="ke-empty">Nenhum produto em risco.</td></tr>'; return; }
       tb.innerHTML = rows.map(r => `<tr>
-        <td>${r.produto ?? '—'}</td>
+        <td>${esc(r.produto ?? '—')}</td>
         <td style="font-weight:600">${FMT(r.saldo_atual)}</td>
         <td style="color:var(--muted)">${FMT(r.estoque_minimo)}</td>
         <td>${stockBadge(r.saldo_atual, r.estoque_minimo)}</td></tr>`).join('');
@@ -204,7 +197,7 @@
         const tipo = String(r.tipo_movimento ?? '').toUpperCase();
         const cor  = tipo==='ENTRADA' ? 'color:var(--success)' : tipo==='SAIDA' ? 'color:var(--danger)' : 'color:var(--muted)';
         return `<tr>
-          <td>${r.produto ?? '—'}</td>
+          <td>${esc(r.produto ?? '—')}</td>
           <td style="${cor};font-weight:600">${tipo}</td>
           <td>${FMT(r.quantidade)}</td>
           <td>${DT(r.data_inclusao)}</td></tr>`;
@@ -229,9 +222,6 @@
         } catch { renderMovimentos([]); }
       } catch {
         document.getElementById('demoBanner').style.display = 'flex';
-        renderResumo(MOCK.resumo, 2);
-        renderCriticos(MOCK.criticos);
-        renderMovimentos(MOCK.movimentos);
       }
     }
     init();

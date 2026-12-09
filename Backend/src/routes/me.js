@@ -2,7 +2,9 @@
 
 const express = require('express');
 const db = require('../config/db');
+const bcrypt = require('bcryptjs');
 const { asyncHandler } = require('../utils/http');
+const { registrarAuditoria } = require('../services/auditoria');
 
 const router = express.Router();
 
@@ -26,11 +28,21 @@ router.get('/api/me', asyncHandler(async (req, res) => {
 }));
 
 router.put('/api/me', asyncHandler(async (req, res) => {
-  const { nome, email } = req.body;
+  const { nome, email, senha_atual } = req.body;
   if (!req.user.id_usuario) return res.status(400).json({ error: 'Usuário sem registro no banco' });
   if (email !== undefined) {
-    await db.pool.query('UPDATE usuarios SET email_login = ? WHERE id_usuario = ?',
-      [email || null, req.user.id_usuario]);
+    const [[u]] = await db.pool.query('SELECT email_login, senha_hash FROM usuarios WHERE id_usuario = ?', [req.user.id_usuario]);
+    const novo = (email || '').trim() || null;
+    if (u && novo !== (u.email_login || null)) {
+      // O e-mail é para onde vai o link de redefinição de senha: trocá-lo só com a sessão
+      // permitia a quem roubasse um token tomar a conta de vez. Exige a senha atual.
+      if (novo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(novo)) return res.status(400).json({ error: 'E-mail inválido' });
+      if (!senha_atual || !(await bcrypt.compare(senha_atual, u.senha_hash)))
+        return res.status(401).json({ error: 'Confirme sua senha atual para alterar o e-mail de recuperação' });
+      await db.pool.query('UPDATE usuarios SET email_login = ? WHERE id_usuario = ?', [novo, req.user.id_usuario]);
+      registrarAuditoria('usuarios', req.user.id_usuario, { email_login: u.email_login }, { email_login: novo },
+        req.user.id_usuario, { ip: req.ip, motivo: 'Alteração do próprio e-mail' });
+    }
   }
   if (nome) {
     const [u] = await db.pool.query(

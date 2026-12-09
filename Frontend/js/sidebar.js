@@ -1,6 +1,11 @@
 'use strict';
 /*
- * sidebar.js — Sidebar lateral com hover-expand (Option A).
+ * sidebar.js — Sidebar lateral com hover-expand, com o MENU DE AÇÕES do sistema
+ * (Operações, Financeiro, Cadastros, Sistema). Os dashboards ficam no topbar.
+ *
+ * Fonte única do menu: _K_MENU (abaixo). No Sistema_RQShop.html o clique abre a seção
+ * no painel (_navegarParaSecao); nas páginas de dashboard leva ao app principal já com
+ * a seção aberta (Sistema_RQShop.html#secao=<id>). Itens sem permissão nem aparecem.
  *
  * QUANDO RENDERIZAR:
  *  • Páginas de área (financeiro, estoque, atendimento): auto-init (IIFE ao final).
@@ -22,15 +27,78 @@ const _K_ICONS = {
   financeiro:  _kSvg('<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>'),
   estoque:     _kSvg('<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'),
   atendimento: _kSvg('<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>'),
+  operacoes:   _kSvg('<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>'),
+  cadastros:   _kSvg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  sistema:     _kSvg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
+  chevron:     _kSvg('<polyline points="6 9 12 15 18 9"/>', 14),
   logout:      _kSvg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>', 18),
 };
 
-const _K_NAV_ITEMS = [
-  { slug: 'geral',       label: 'Dashboard Geral',       icon: _K_ICONS.dashboard   },
-  { slug: 'financeiro',  label: 'Dashboard Financeiro',  icon: _K_ICONS.financeiro  },
-  { slug: 'estoque',     label: 'Dashboard de Estoque',  icon: _K_ICONS.estoque     },
-  { slug: 'atendimento', label: 'Dashboard Atendimento', icon: _K_ICONS.atendimento },
+/* Menu de ações: grupo → itens (seção do app + permissão [grupo, subitem] de permissions.js).
+   O id de cada item é "menu-link-<secao>" — o mesmo que app.js usa para marcar o ativo
+   e aplicar o RBAC (aplicarRBAC / kanekoFiltrarTopnavPrincipal). */
+const _K_MENU = [
+  { id: 'operacoes', label: 'Operações', icon: _K_ICONS.operacoes, itens: [
+    { secao: 'orcamentos',    label: 'Orçamentos',                 perm: ['operacoes', 'orcamentos'] },
+    { secao: 'vendas',        label: 'Vendas / NF-e',              perm: ['operacoes', 'vendas'] },
+    { secao: 'pedidosCompra', label: 'Pedidos de Compra',          perm: ['operacoes', 'pedidosCompra'] },
+    { secao: 'compras',       label: 'Compras (Notas de Entrada)', perm: ['operacoes', 'compras'] },
+    { secao: 'estoque',       label: 'Estoque',                    perm: ['operacoes', 'estoque'] },
+  ] },
+  { id: 'financeiro', label: 'Financeiro', icon: _K_ICONS.financeiro, itens: [
+    { secao: 'contasPagar',        label: 'Contas a Pagar',         perm: ['financeiro', 'contasPagar'] },
+    { secao: 'contasReceber',      label: 'Contas a Receber',       perm: ['financeiro', 'contasReceber'] },
+    { secao: 'condicoesPagamento', label: 'Condições de Pagamento', perm: ['financeiro', 'condicoesPagamento'] },
+  ] },
+  { id: 'cadastros', label: 'Cadastros', icon: _K_ICONS.cadastros, itens: [
+    { secao: 'clientes',     label: 'Clientes',            perm: ['cadastros', 'clientes'] },
+    { secao: 'fornecedores', label: 'Fornecedores',        perm: ['cadastros', 'fornecedores'] },
+    { secao: 'produtos',     label: 'Produtos',            perm: ['cadastros', 'produtos'] },
+    { secao: 'marcas',       label: 'Marcas',              perm: ['cadastros', 'produtos'] },
+    { secao: 'grupos',       label: 'Grupos / Categorias', perm: ['cadastros', 'produtos'] },
+    { secao: 'paises',       label: 'Países',              perm: ['cadastros', 'localidades'] },
+    { secao: 'estados',      label: 'Estados',             perm: ['cadastros', 'localidades'] },
+    { secao: 'cidades',      label: 'Cidades',             perm: ['cadastros', 'localidades'] },
+  ] },
+  { id: 'sistema', label: 'Sistema', icon: _K_ICONS.sistema, itens: [
+    { secao: 'colaboradores', label: 'Colaboradores', perm: ['sistema', 'colaboradores'] },
+    { secao: 'relatorios',    label: 'Relatórios',    perm: ['sistema', 'relatorios'] },
+    { secao: 'usuarios',      label: 'Usuários',      perm: ['sistema', 'usuarios'] },
+  ] },
 ];
+
+/* Abre uma seção: no app principal, direto no painel; nas páginas de dashboard, volta ao
+   app principal com a seção na URL (o app a abre depois do login — ver app.js). */
+function kanekoAbrirSecao(secao) {
+  if (_getCurrentSlug() === 'geral' && typeof _navegarParaSecao === 'function') {
+    _navegarParaSecao(secao);
+    return;
+  }
+  window.location.href = `${kanekoResolveUrl('geral')}#secao=${encodeURIComponent(secao)}`;
+}
+
+/* Abre/fecha um grupo (sanfona) e lembra a escolha entre páginas. */
+function kanekoToggleGrupoSidebar(id) {
+  const g = document.getElementById(`k-grupo-${id}`);
+  if (!g) return;
+  const aberto = g.classList.toggle('k-open');
+  g.querySelector('.k-group-btn')?.setAttribute('aria-expanded', String(aberto));
+  const abertos = new Set(JSON.parse(localStorage.getItem('kSidebarGrupos') || '[]'));
+  if (aberto) abertos.add(id); else abertos.delete(id);
+  localStorage.setItem('kSidebarGrupos', JSON.stringify([...abertos]));
+}
+
+/* Marca o item ativo (chamado por app.js) e abre o grupo dele. */
+function kanekoMarcarItemSidebar(secao) {
+  document.querySelectorAll('.k-sub-item.k-active').forEach((el) => el.classList.remove('k-active'));
+  document.querySelectorAll('.k-group.k-tem-ativo').forEach((el) => el.classList.remove('k-tem-ativo'));
+  const item = document.getElementById(`menu-link-${secao}`);
+  if (!item || !item.classList.contains('k-sub-item')) return;
+  item.classList.add('k-active');
+  const g = item.closest('.k-group');
+  if (g) g.classList.add('k-tem-ativo'); // barra recolhida: o ícone do grupo fica marcado
+  if (g && !g.classList.contains('k-open')) kanekoToggleGrupoSidebar(g.id.replace('k-grupo-', ''));
+}
 
 /* ── Injeta CSS uma única vez ── */
 let _kCssInjected = false;
@@ -57,7 +125,7 @@ function _kInjectCss() {
     }
 
     /* Hover: expande mostrando os labels */
-    .k-sidebar:hover { width: 224px; }
+    .k-sidebar:hover, .k-sidebar:focus-within { width: 252px; }
 
     /* ── Logo / brand ── */
     .k-sidebar-logo-wrap {
@@ -91,7 +159,7 @@ function _kInjectCss() {
       opacity: 0;
       transition: opacity 0.18s ease 0.06s;
     }
-    .k-sidebar:hover .k-sidebar-brand { opacity: 1; }
+    .k-sidebar:hover .k-sidebar-brand, .k-sidebar:focus-within .k-sidebar-brand { opacity: 1; }
 
     /* ── Nav ── */
     .k-sidebar-nav {
@@ -149,7 +217,31 @@ function _kInjectCss() {
       opacity: 0;
       transition: opacity 0.18s ease 0.06s;
     }
-    .k-sidebar:hover .k-sidebar-label { opacity: 1; }
+    .k-sidebar:hover .k-sidebar-label, .k-sidebar:focus-within .k-sidebar-label { opacity: 1; }
+
+    /* ── Grupos (sanfona) do menu de ações ── */
+    .k-group-btn .k-group-chevron {
+      margin-left: auto; margin-right: 14px; display: flex;
+      opacity: 0; transition: opacity 0.18s ease 0.06s, transform .18s;
+    }
+    .k-sidebar:hover .k-group-btn .k-group-chevron, .k-sidebar:focus-within .k-group-btn .k-group-chevron { opacity: .7; }
+    .k-group.k-open .k-group-chevron { transform: rotate(180deg); }
+    .k-group.k-tem-ativo > .k-group-btn { color: var(--text); }
+    .k-group.k-tem-ativo > .k-group-btn::before {
+      content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+      width: 3px; height: 26px; border-radius: 0 2px 2px 0; background: #c41a1a;
+    }
+    .k-sub { display: none; flex-direction: column; padding: 2px 0 6px; }
+    /* Subitens só aparecem com a barra expandida (no modo recolhido não cabem). */
+    .k-sidebar:hover .k-group.k-open .k-sub, .k-sidebar:focus-within .k-group.k-open .k-sub { display: flex; }
+    .k-sub-item {
+      display: block; width: 100%; text-align: left; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; font: inherit; font-size: .8rem; font-weight: 500;
+      padding: 8px 14px 8px ${K_SW}px; white-space: nowrap; border-radius: 0;
+      transition: background .15s, color .15s;
+    }
+    .k-sub-item:hover { background: rgba(255,255,255,.06); color: var(--text); }
+    .k-sub-item.k-active { color: #e32b2b; background: rgba(196,26,26,.12); font-weight: 600; }
 
     /* ── Separator ── */
     .k-sidebar-sep {
@@ -182,18 +274,9 @@ function _kInjectCss() {
       left: ${K_SW}px !important;
     }
 
-    /* Dropdowns do topnav (position:fixed via JS) ficam atrás da sidebar
-       apenas se estiverem na extremidade esquerda — improvável na prática.
-       A linha abaixo garante que não fiquem sob a sidebar: */
-    body.k-has-sidebar .topnav-drop {
-      min-left: ${K_SW}px;
-    }
-
-    /* Mobile: esconde a sidebar */
+    /* Mobile: a barra continua (é o único acesso às telas) e abre ao tocar (focus-within). */
     @media (max-width: 640px) {
-      .k-sidebar { display: none; }
-      body.k-has-sidebar { padding-left: 0; }
-      body.k-has-sidebar #painelSecao { left: 0 !important; }
+      .k-sidebar:hover, .k-sidebar:focus-within { width: min(252px, 86vw); }
     }
   `;
   document.head.appendChild(el);
@@ -204,7 +287,7 @@ function _kBuildSidebar(perfil, slug) {
   const aside = document.createElement('aside');
   aside.className = 'k-sidebar';
   aside.id = 'kSidebarEl';
-  aside.setAttribute('aria-label', 'Navegação de dashboards');
+  aside.setAttribute('aria-label', 'Menu do sistema');
 
   /* Logo */
   const logoWrap = document.createElement('div');
@@ -220,23 +303,32 @@ function _kBuildSidebar(perfil, slug) {
   `;
   aside.appendChild(logoWrap);
 
-  /* Nav */
+  /* Nav: grupos de ações (Operações, Financeiro, Cadastros, Sistema) */
   const nav = document.createElement('nav');
   nav.className = 'k-sidebar-nav';
-  nav.setAttribute('aria-label', 'Dashboards');
+  nav.setAttribute('aria-label', 'Ações do sistema');
+  const abertos = new Set(JSON.parse(localStorage.getItem('kSidebarGrupos') || '[]'));
 
-  _K_NAV_ITEMS.forEach(item => {
-    if (!kanekoTemDashboard(perfil, item.slug)) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'k-sidebar-btn' + (slug === item.slug ? ' k-active' : '');
-    btn.setAttribute('aria-label', item.label);
-    btn.onclick = () => { window.location.href = kanekoResolveUrl(item.slug); };
-    btn.innerHTML = `
-      <span class="k-sidebar-icon" aria-hidden="true">${item.icon}</span>
-      <span class="k-sidebar-label">${item.label}</span>
-    `;
-    nav.appendChild(btn);
+  _K_MENU.forEach((grupo) => {
+    // Só os itens que o perfil (ou as permissões extras do usuário) libera.
+    const itens = grupo.itens.filter((it) => kanekoTemTopbar(perfil, it.perm[0], it.perm[1]));
+    if (!itens.length) return;
+
+    const g = document.createElement('div');
+    g.className = 'k-group' + (abertos.has(grupo.id) ? ' k-open' : '');
+    g.id = `k-grupo-${grupo.id}`;
+    g.innerHTML = `
+      <button type="button" class="k-sidebar-btn k-group-btn" aria-expanded="${abertos.has(grupo.id)}"
+              aria-label="${grupo.label}" onclick="kanekoToggleGrupoSidebar('${grupo.id}')">
+        <span class="k-sidebar-icon" aria-hidden="true">${grupo.icon}</span>
+        <span class="k-sidebar-label">${grupo.label}</span>
+        <span class="k-group-chevron" aria-hidden="true">${_K_ICONS.chevron}</span>
+      </button>
+      <div class="k-sub" role="group" aria-label="${grupo.label}">
+        ${itens.map((it) => `<button type="button" class="k-sub-item" id="menu-link-${it.secao}"
+            onclick="kanekoAbrirSecao('${it.secao}')">${it.label}</button>`).join('')}
+      </div>`;
+    nav.appendChild(g);
   });
   aside.appendChild(nav);
 

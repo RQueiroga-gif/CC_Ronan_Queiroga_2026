@@ -14,7 +14,7 @@ services:
       - ./Backend/BD_completo_Kaneko.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
       - ./Backend/seed_brasil.sql:/docker-entrypoint-initdb.d/2-seed.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASSWORD:-rootpass}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 5s
       retries: 15

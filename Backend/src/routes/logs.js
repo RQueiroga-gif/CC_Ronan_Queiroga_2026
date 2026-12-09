@@ -3,7 +3,6 @@
 const express = require('express');
 const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
-const { strictLimiter } = require('../middleware/rateLimiters');
 const { asyncHandler, csvLinha } = require('../utils/http');
 const { enviarExcel } = require('../utils/excel');
 
@@ -58,9 +57,11 @@ router.get('/api/auditoria', requirePerfil(['SUPERVISOR']), asyncHandler(async (
   res.json({ data: rows, total, limit, offset });
 }));
 
-router.delete('/api/logs', strictLimiter, requirePerfil(['ADMIN']), asyncHandler(async (req, res) => {
-  await db.pool.query('DELETE FROM logs');
-  res.json({ mensagem: 'Logs apagados com sucesso' });
+// Logs não são apagados manualmente: "limpar os logs" é exatamente o que alguém faria para
+// esconder uma fraude. A retenção é automática, por tempo (LOG_RETENCAO_DIAS), e a trilha de
+// auditoria nunca é podada (o banco bloqueia UPDATE/DELETE nela).
+router.delete('/api/logs', (req, res) => res.status(405).json({
+  error: 'Logs não podem ser apagados manualmente — a retenção é automática',
 }));
 
 router.get('/api/logs/export.csv', requirePerfil(['SUPERVISOR']), asyncHandler(async (req, res) => {

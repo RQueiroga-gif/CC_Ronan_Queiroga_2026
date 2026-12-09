@@ -3,6 +3,7 @@
 const cors = require('cors');
 const env = require('../config/env');
 const db  = require('../config/db');
+const { LOG_RETENCAO_DIAS } = require('../config/governanca');
 
 function corsMiddleware() {
   return cors({
@@ -34,7 +35,9 @@ function securityHeaders(req, res, next) {
     'Content-Security-Policy',
     // 'unsafe-inline' em script/style continua necessário: o frontend é HTML/JS puro,
     // sem bundler/nonce — removê-lo quebraria os handlers inline existentes.
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    // Google Fonts: o CSS vem de fonts.googleapis.com e os arquivos de fonte de fonts.gstatic.com.
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; " +
     "img-src 'self' data:; connect-src 'self' https://viacep.com.br; " +
     "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
   );
@@ -42,7 +45,6 @@ function securityHeaders(req, res, next) {
 }
 
 const SKIP_LOG = new Set(['/api/logs', '/api/logs/atividades', '/health']);
-const MAX_LOGS_MANTIDOS = 2000;
 
 function requestLogger(req, res, next) {
   if (SKIP_LOG.has(req.path)) return next();
@@ -64,16 +66,15 @@ function requestLogger(req, res, next) {
   next();
 }
 
-// Poda de logs determinística (fora do caminho da request): a cada hora mantém apenas os
-// mais recentes. Antes era um sorteio Math.random()<0.005 dentro de cada request — imprevisível
-// (podia não disparar por dias) e no caminho quente. unref() para não segurar o processo vivo.
+// Poda de logs técnicos (fora do caminho da request), a cada hora, por IDADE: remove o que
+// passou de LOG_RETENCAO_DIAS (padrão 180). Antes mantinha só os 2.000 mais recentes — poucas
+// horas de uso — e uma fraude ficava impossível de investigar dias depois. A tabela
+// `auditoria` não é podada. unref() para não segurar o processo vivo.
 function iniciarPodaDeLogs(intervaloMs = 60 * 60 * 1000) {
   const timer = setInterval(() => {
     if (!db.pool) return;
-    db.pool.query(
-      'DELETE FROM logs WHERE id NOT IN (SELECT id FROM (SELECT id FROM logs ORDER BY id DESC LIMIT ?) AS _t)',
-      [MAX_LOGS_MANTIDOS]
-    ).catch(() => {});
+    db.pool.query('DELETE FROM logs WHERE data_inclusao < (NOW() - INTERVAL ? DAY)', [LOG_RETENCAO_DIAS])
+      .catch((err) => console.error('[logs] falha na poda:', err.message));
   }, intervaloMs);
   timer.unref();
   return timer;

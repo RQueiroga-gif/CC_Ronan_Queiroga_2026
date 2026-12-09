@@ -27,16 +27,17 @@ module.exports = function mountRoutes(app) {
   app.use(require('./vendas'));
   app.use(require('./contasPagar'));
   app.use(require('./contasReceber'));
+  app.use(require('./baixasTitulo'));
 
   app.use(require('./estoque'));
   app.use(require('./dashboard'));
-  app.use(require('./caixa'));
   app.use(require('./notificacoes'));
   app.use(require('./metas'));
   app.use(require('./tokens'));
 
   app.use(require('./orcamentos'));
   app.use(require('./pedidosCompra'));
+  app.use(require('./compras'));
   app.use(require('./financeiro'));
   app.use(require('./admin'));
 };

@@ -3,7 +3,8 @@
 const express = require('express');
 const db = require('../config/db');
 const { requireAuth, requirePerfil } = require('../middleware/auth');
-const { validate } = require('../middleware/validate');
+const { validate, validatePartial } = require('../middleware/validate');
+const { validarCpfCnpjMiddleware } = require('../validations/cpfCnpj');
 const { strictLimiter } = require('../middleware/rateLimiters');
 const { schemas, FIELDS } = require('../validations/schemas');
 const { asyncHandler, buildUpdate } = require('../utils/http');
@@ -14,7 +15,7 @@ router.get('/api/ncm',            asyncHandler(async (req, res) => { const [r] =
 router.get('/api/cfop',           asyncHandler(async (req, res) => { const [r] = await db.pool.query('SELECT * FROM cfop ORDER BY cfop');               res.json(r); }));
 router.get('/api/unidades-medida',asyncHandler(async (req, res) => { const [r] = await db.pool.query('SELECT * FROM unidades_medida ORDER BY sigla');   res.json(r); }));
 router.get('/api/transportadores',asyncHandler(async (req, res) => { const [r] = await db.pool.query('SELECT * FROM transportadores ORDER BY transportador'); res.json(r); }));
-router.post('/api/transportadores', requirePerfil(['SUPERVISOR','COMPRAS']), validate(schemas.transportador), asyncHandler(async (req, res) => {
+router.post('/api/transportadores', requirePerfil(['SUPERVISOR','COMPRAS']), validate(schemas.transportador), validarCpfCnpjMiddleware('cpf_cnpj'), asyncHandler(async (req, res) => {
   const { transportador, tipo, cpf_cnpj, registro_geral, email, telefone, logradouro, numero, complemento, bairro, cep, id_cidade } = req.body;
   if (!transportador) return res.status(400).json({ error: 'Nome do transportador é obrigatório' });
   const [r] = await db.pool.query(
@@ -23,7 +24,7 @@ router.post('/api/transportadores', requirePerfil(['SUPERVISOR','COMPRAS']), val
   );
   res.status(201).json({ id_transportador: r.insertId, mensagem: 'Transportador criado' });
 }));
-router.put('/api/transportadores/:id', requirePerfil(['SUPERVISOR','COMPRAS']), asyncHandler(async (req, res) => {
+router.put('/api/transportadores/:id', requirePerfil(['SUPERVISOR','COMPRAS']), validatePartial(schemas.transportador), validarCpfCnpjMiddleware('cpf_cnpj'), asyncHandler(async (req, res) => {
   const upd = buildUpdate(req.body, FIELDS.transportador);
   if (!upd) return res.status(400).json({ error: 'Nenhum campo válido para atualizar' });
   const set = upd.fields.map((f) => `\`${f}\` = ?`).join(', ');
@@ -106,10 +107,18 @@ router.delete('/api/formas-pagamento/:id', strictLimiter, requirePerfil(['SUPERV
 // de arredondamento) — senão gerarParcelas() geraria contas que não batem com o total.
 function validarParcelasCondicao(parcelas) {
   if (!Array.isArray(parcelas) || !parcelas.length) return 'Informe ao menos uma parcela';
-  for (const p of parcelas) {
+  let diasAnterior = -1;
+  for (const [i, p] of parcelas.entries()) {
     if (!p.id_forma_pagamento) return 'Toda parcela precisa de uma forma de pagamento';
     if (p.percentual === undefined || p.percentual === null || isNaN(parseFloat(p.percentual)))
       return 'Toda parcela precisa de um percentual';
+    // Percentual 0 ou negativo gerava parcela zerada ou negativa (a soma 100% não pegava isso).
+    const pct = parseFloat(p.percentual);
+    if (pct <= 0 || pct > 100) return `O percentual da parcela ${i + 1} precisa ser maior que 0 e no máximo 100`;
+    const dias = Number(p.dias_vencimento ?? 0);
+    if (!Number.isInteger(dias) || dias < 0) return `Os dias de vencimento da parcela ${i + 1} precisam ser um número inteiro ≥ 0`;
+    if (dias < diasAnterior) return `A parcela ${i + 1} vence antes da parcela ${i} — ordene as parcelas pelo vencimento`;
+    diasAnterior = dias;
   }
   const soma = parcelas.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
   if (Math.abs(soma - 100) > 0.05) return `A soma dos percentuais das parcelas precisa ser 100% (está em ${soma.toFixed(2)}%)`;
@@ -154,7 +163,7 @@ router.post('/api/condicoes-pagamento', requirePerfil(['SUPERVISOR','FINANCEIRO'
   } catch (err) { await conn.rollback(); throw err; }
   finally { conn.release(); }
 }));
-router.put('/api/condicoes-pagamento/:id', requirePerfil(['SUPERVISOR','FINANCEIRO'], 'financeiro:condicoesPagamento'), asyncHandler(async (req, res) => {
+router.put('/api/condicoes-pagamento/:id', requirePerfil(['SUPERVISOR','FINANCEIRO'], 'financeiro:condicoesPagamento'), validatePartial(schemas.condicao_pagamento), asyncHandler(async (req, res) => {
   const { parcelas } = req.body;
   if (parcelas !== undefined) {
     const erroParcelas = validarParcelasCondicao(parcelas);

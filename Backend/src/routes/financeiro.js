@@ -4,31 +4,41 @@ const express = require('express');
 const db = require('../config/db');
 const { requirePerfil } = require('../middleware/auth');
 const { asyncHandler, dataLocalISO } = require('../utils/http');
+const { SQL_VENDA_VALIDA } = require('../config/governanca');
 
 const router = express.Router();
 
 router.get('/api/fluxo-caixa', requirePerfil(['ADMIN','SUPERVISOR','FINANCEIRO']), asyncHandler(async (req, res) => {
   const meses = Math.min(6, Math.max(1, parseInt(req.query.meses || '3', 10)));
 
-  const [saidas] = await db.pool.query(`
-    SELECT DATE_FORMAT(vencimento,'%Y-%m') AS mes,
-           COALESCE(SUM(valor),0) AS total,
-           SUM(CASE WHEN status='PAGA' THEN valor ELSE 0 END) AS pago,
-           SUM(CASE WHEN status='ABERTA' THEN valor ELSE 0 END) AS pendente
-    FROM contas_pagar
-    WHERE vencimento >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
-      AND vencimento <  DATE_ADD(CURDATE(), INTERVAL ? MONTH)
-    GROUP BY mes ORDER BY mes`, [meses, meses]);
+  // Realizado = dinheiro das BAIXAS (baixas_titulo, já com juros/multa/desconto), no mês da
+  // data da baixa; pendente = saldo ainda em aberto, no mês do vencimento. Antes tudo era
+  // agrupado por vencimento e o realizado não batia com o extrato bancário.
+  const fluxo = (tabela, tipo) => db.pool.query(`
+    SELECT mes,
+           SUM(realizado) + SUM(pendente) AS total,
+           SUM(realizado) AS realizado,
+           SUM(pendente)  AS pendente
+    FROM (
+      SELECT DATE_FORMAT(data_baixa,'%Y-%m') AS mes, valor_pago AS realizado, 0 AS pendente
+      FROM baixas_titulo
+      WHERE tipo = '${tipo}' AND estornada = FALSE
+        AND data_baixa >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
+        AND data_baixa <  DATE_ADD(CURDATE(), INTERVAL ? MONTH)
+      UNION ALL
+      SELECT DATE_FORMAT(vencimento,'%Y-%m'), 0, valor - valor_baixado
+      FROM ${tabela}
+      WHERE status = 'ABERTA'
+        AND vencimento >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
+        AND vencimento <  DATE_ADD(CURDATE(), INTERVAL ? MONTH)
+    ) t
+    GROUP BY mes ORDER BY mes`, [meses, meses, meses, meses]);
 
-  const [entradas] = await db.pool.query(`
-    SELECT DATE_FORMAT(vencimento,'%Y-%m') AS mes,
-           COALESCE(SUM(valor),0) AS total,
-           SUM(CASE WHEN status='RECEBIDA' THEN valor ELSE 0 END) AS recebido,
-           SUM(CASE WHEN status='ABERTA' THEN valor ELSE 0 END) AS pendente
-    FROM contas_receber
-    WHERE vencimento >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
-      AND vencimento <  DATE_ADD(CURDATE(), INTERVAL ? MONTH)
-    GROUP BY mes ORDER BY mes`, [meses, meses]);
+  const [saidasRaw] = await fluxo('contas_pagar', 'PAGAR');
+  const [entradasRaw] = await fluxo('contas_receber', 'RECEBER');
+  // Mantém os nomes antigos (pago / recebido) para quem já consome a API.
+  const saidas = saidasRaw.map((r) => ({ mes: r.mes, total: r.total, pago: r.realizado, pendente: r.pendente }));
+  const entradas = entradasRaw.map((r) => ({ mes: r.mes, total: r.total, recebido: r.realizado, pendente: r.pendente }));
 
   res.json({ entradas, saidas });
 }));
@@ -45,24 +55,45 @@ router.get('/api/dre', requirePerfil(['ADMIN','SUPERVISOR','FINANCEIRO']), async
            COALESCE(SUM(valor_total),0)    AS receita_liquida,
            COUNT(*)                        AS qtd_vendas
     FROM vendas
-    WHERE status IN ('CONFIRMADA','FATURADA') AND DATE(data_venda) BETWEEN ? AND ?`, [inicio, fim]);
+    WHERE ${SQL_VENDA_VALIDA()} AND DATE(data_venda) BETWEEN ? AND ?`, [inicio, fim]);
 
   const [[cmv]] = await db.pool.query(`
-    SELECT COALESCE(SUM(iv.quantidade * p.custo_medio),0) AS cmv
+    -- Custo gravado no momento da venda (itens_venda.custo_unitario); o custo médio atual só
+    -- para vendas antigas, anteriores a essa coluna. Antes usava sempre o custo ATUAL: o lucro
+    -- de um mês já fechado mudava sozinho a cada compra nova.
+    SELECT COALESCE(SUM(iv.quantidade * COALESCE(iv.custo_unitario, p.custo_medio)),0) AS cmv
     FROM itens_venda iv
     JOIN vendas v ON v.id_venda = iv.id_venda
-    JOIN produtos p ON p.id_produto = iv.id_produto
-    WHERE v.status IN ('CONFIRMADA','FATURADA') AND DATE(v.data_venda) BETWEEN ? AND ?`, [inicio, fim]);
+    JOIN vw_produtos p ON p.id_produto = iv.id_produto
+    WHERE ${SQL_VENDA_VALIDA('v')} AND DATE(v.data_venda) BETWEEN ? AND ?`, [inicio, fim]);
 
-  const [[despesas]] = await db.pool.query(`
+  // Devoluções de venda do período: reduzem a receita e o CMV (a mercadoria voltou ao estoque
+  // pelo custo da venda original).
+  const [[devol]] = await db.pool.query(`
+    SELECT COALESCE(SUM(i.valor),0) AS valor,
+           COALESCE(SUM(i.quantidade * COALESCE(i.custo_unitario, 0)),0) AS custo
+    FROM itens_devolucao_venda i
+    JOIN devolucoes_venda d ON d.id_devolucao = i.id_devolucao
+    JOIN vendas v ON v.id_venda = d.id_venda
+    WHERE ${SQL_VENDA_VALIDA('v')} AND DATE(d.data_devolucao) BETWEEN ? AND ?`, [inicio, fim]);
+
+  // Contas a pagar do sistema nascem TODAS de compras de mercadoria para estoque. Esse valor
+  // vira ativo (estoque) e só entra no resultado como CMV quando a mercadoria é vendida —
+  // antes o DRE o subtraía de novo como "despesa operacional" (dupla contagem: o resultado
+  // saía subestimado pelo valor das compras), incluindo até títulos cancelados. Agora as
+  // compras do período aparecem só como informação; despesas operacionais (aluguel,
+  // salários...) dependem de um módulo de despesas, que o sistema ainda não tem.
+  const [[compras]] = await db.pool.query(`
     SELECT COALESCE(SUM(valor),0) AS total
     FROM contas_pagar
-    WHERE DATE(vencimento) BETWEEN ? AND ?`, [inicio, fim]);
+    WHERE status <> 'CANCELADA' AND vencimento BETWEEN ? AND ?`, [inicio, fim]);
+  const despesas = { total: 0 };
 
   const receita_bruta  = parseFloat(vendas.receita_bruta);
   const descontos      = parseFloat(vendas.descontos);
-  const receita_liq    = parseFloat(vendas.receita_liquida);
-  const custo_mercad   = parseFloat(cmv.cmv);
+  const devolucoes     = parseFloat(devol.valor);
+  const receita_liq    = parseFloat(vendas.receita_liquida) - devolucoes;
+  const custo_mercad   = parseFloat(cmv.cmv) - parseFloat(devol.custo);
   const margem_bruta   = receita_liq - custo_mercad;
   const desp_total     = parseFloat(despesas.total);
   const resultado_op   = margem_bruta - desp_total;
@@ -71,12 +102,14 @@ router.get('/api/dre', requirePerfil(['ADMIN','SUPERVISOR','FINANCEIRO']), async
     periodo: { mes, ano, inicio, fim },
     receita_bruta,
     descontos,
+    devolucoes,
     receita_liquida: receita_liq,
     cmv: custo_mercad,
     margem_bruta,
     margem_bruta_pct: receita_liq > 0 ? ((margem_bruta / receita_liq) * 100).toFixed(1) : '0.0',
     despesas_operacionais: desp_total,
     resultado_operacional: resultado_op,
+    compras_mercadoria_periodo: parseFloat(compras.total), // informativo: não entra no resultado
     qtd_vendas: parseInt(vendas.qtd_vendas),
   });
 }));
@@ -89,28 +122,28 @@ router.get('/api/relatorios/vendas', requirePerfil(['ADMIN','SUPERVISOR','VENDAS
 
   const [[resumo]] = await db.pool.query(`
     SELECT COUNT(*) AS total_vendas, COALESCE(SUM(valor_total),0) AS faturamento_total
-    FROM vendas WHERE status != 'CANCELADA' AND DATE(data_venda) BETWEEN ? AND ?`, [inicio, fim]);
+    FROM vendas WHERE ${SQL_VENDA_VALIDA()} AND DATE(data_venda) BETWEEN ? AND ?`, [inicio, fim]);
 
   const [topProdutos] = await db.pool.query(`
     SELECT p.id_produto, p.produto, SUM(iv.quantidade) AS quantidade_total, SUM(iv.valor_total) AS valor_total
     FROM itens_venda iv
     JOIN vendas v ON v.id_venda = iv.id_venda
-    JOIN produtos p ON p.id_produto = iv.id_produto
-    WHERE v.status != 'CANCELADA' AND DATE(v.data_venda) BETWEEN ? AND ?
+    JOIN vw_produtos p ON p.id_produto = iv.id_produto
+    WHERE ${SQL_VENDA_VALIDA('v')} AND DATE(v.data_venda) BETWEEN ? AND ?
     GROUP BY p.id_produto, p.produto
     ORDER BY valor_total DESC LIMIT 10`, [inicio, fim]);
 
   const [topClientes] = await db.pool.query(`
     SELECT c.id_cliente, c.cliente, COUNT(*) AS qtd_vendas, SUM(v.valor_total) AS valor_total
     FROM vendas v JOIN clientes c ON c.id_cliente = v.id_cliente
-    WHERE v.status != 'CANCELADA' AND DATE(v.data_venda) BETWEEN ? AND ?
+    WHERE ${SQL_VENDA_VALIDA('v')} AND DATE(v.data_venda) BETWEEN ? AND ?
     GROUP BY c.id_cliente, c.cliente
     ORDER BY valor_total DESC LIMIT 10`, [inicio, fim]);
 
   const [vendasPorVendedor] = await db.pool.query(`
     SELECT f.id_funcionario, f.funcionario, COUNT(*) AS qtd_vendas, SUM(v.valor_total) AS valor_total
     FROM vendas v JOIN funcionarios f ON f.id_funcionario = v.id_funcionario
-    WHERE v.status != 'CANCELADA' AND DATE(v.data_venda) BETWEEN ? AND ?
+    WHERE ${SQL_VENDA_VALIDA('v')} AND DATE(v.data_venda) BETWEEN ? AND ?
     GROUP BY f.id_funcionario, f.funcionario
     ORDER BY valor_total DESC LIMIT 10`, [inicio, fim]);
 
