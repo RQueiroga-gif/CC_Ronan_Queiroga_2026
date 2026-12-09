@@ -780,6 +780,11 @@ function formatQtd(v) {
   return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 }
 
+// Percentual com vírgula decimal (pt-BR): 2,50% — toFixed() gerava "2.50%".
+function formatPct(v, casas = 2) {
+  return `${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`;
+}
+
 // Data "AAAA-MM-DD" (coluna DATE) como meia-noite LOCAL. new Date("AAAA-MM-DD") seria meia-noite
 // UTC — no Brasil, 21h do dia anterior: uma conta vencendo hoje apareceria como vencida.
 function _dataLocal(v) {
@@ -1004,12 +1009,21 @@ function _aplicarMascaraInput(id, formatter, maxLength) {
   el.dataset.maskBound = 'true';
 }
 
+// CPF ou CNPJ conforme o select de tipo de pessoa do mesmo formulário (sem select, decide
+// pela quantidade de dígitos). Pessoa física nunca recebe um número formatado como CNPJ.
+function _formatarDocPorTipo(tipoId, valor) {
+  const tipo = document.getElementById(tipoId)?.value;
+  if (tipo === 'JURIDICA') return formatarCNPJ(valor);
+  if (tipo === 'FISICA') return formatarCPF(valor);
+  return formatarCpfCnpj(valor);
+}
+
 function aplicarMascarasCadastro() {
   [
-    ['cpfCnpjCliente', formatarCpfCnpj, 18],
-    ['cnpjFornecedor', formatarCpfCnpj, 18],
-    ['ec_cpf', formatarCpfCnpj, 18],
-  ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+    ['cpfCnpjCliente', 'tipoPessoaCliente'],
+    ['cnpjFornecedor', 'tipoFornecedor'],
+    ['ec_cpf', 'ec_tipo'],
+  ].forEach(([id, tipoId]) => _aplicarMascaraInput(id, (v) => _formatarDocPorTipo(tipoId, v), 18));
 
   [
     ['cpfColab', formatarCPF, 14],
@@ -1023,6 +1037,23 @@ function aplicarMascarasCadastro() {
     ['ec_cep', formatarCEP, 9],
     ['ef2_cep', formatarCEP, 9],
   ].forEach(([id, fn, max]) => _aplicarMascaraInput(id, fn, max));
+
+  // Códigos numéricos: só dígitos, no tamanho exato que o backend valida.
+  [
+    ['cnhColab', 11], ['ef2_cnh', 11],
+    ['cidadeCodigoIbge', 7], ['ecid_ibge', 7],
+    ['cidadeDdd', 2], ['ecid_ddd', 2],
+    ['estadoCodigoIbge', 2], ['ee_ibge', 2],
+    ['paisDdi', 3], ['ep_ddi', 3],
+    ['paisCodigoIbge', 4], ['ep_ibge', 4],
+  ].forEach(([id, max]) => _aplicarMascaraInput(id, (v) => somenteDigitos(v, max), max));
+
+  // Siglas: só letras, em maiúsculas (UF "PR", país "BRA", moeda "BRL").
+  [
+    ['estadoUf', 2], ['ee_uf', 2],
+    ['paisSigla', 3], ['ep_sigla', 3],
+    ['paisMoeda', 3], ['ep_moeda', 3],
+  ].forEach(([id, max]) => _aplicarMascaraInput(id, (v) => String(v ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, max), max));
 
   [
     ['foneCliente', formatarTelefone, 15],
@@ -2168,7 +2199,7 @@ function mostrarDetalhesRelatorio(tipo) {
       }).sort((a, b) => b.margem - a.margem);
       const mediaGeral = comMargem.reduce((s, p) => s + p.margem, 0) / comMargem.length;
       conteudo.innerHTML = `
-        <p style="margin:0 0 12px;font-size:.85rem;color:var(--muted)">Margem média geral: <strong style="color:var(--text)">${mediaGeral.toFixed(1)}%</strong> — baseado em ${comMargem.length} produto(s) com custo cadastrado</p>
+        <p style="margin:0 0 12px;font-size:.85rem;color:var(--muted)">Margem média geral: <strong style="color:var(--text)">${formatPct(mediaGeral, 1)}</strong> — baseado em ${comMargem.length} produto(s) com custo cadastrado</p>
         <table class="history-table" style="width:100%;font-size:.85rem">
           <thead><tr><th>Produto</th><th>Preço Venda</th><th>Custo Médio</th><th>Margem</th></tr></thead>
           <tbody>
@@ -2178,7 +2209,7 @@ function mostrarDetalhesRelatorio(tipo) {
                 <td>${escapeHtml(p.produto)}</td>
                 <td>${formatCurrency(p.preco_venda)}</td>
                 <td>${formatCurrency(p.custo_medio)}</td>
-                <td><span class="status ${cls}" style="font-size:.75rem">${p.margem.toFixed(1)}%</span></td>
+                <td><span class="status ${cls}" style="font-size:.75rem">${formatPct(p.margem, 1)}</span></td>
               </tr>`;
             }).join('')}
           </tbody>
@@ -2414,8 +2445,40 @@ function renderizarFornecedores() {
   _atualizarResumoFornecedores();
 }
 
+// Documento conforme o tipo de pessoa: CPF + RG (Física) ou CNPJ + Inscrição Estadual
+// (Jurídica). Serve ao cadastro e à edição de cliente — antes o campo dizia "CPF/CNPJ" com
+// exemplo de CPF mesmo para empresa, diferente do Fornecedor.
+function ajustarDocumentoPorTipo(tipoId, docId, rgId, { trocou = false } = {}) {
+  const pf = document.getElementById(tipoId)?.value !== 'JURIDICA';
+  const rotulo = (el, texto) => {
+    const lab = el && (document.querySelector(`label[for="${el.id}"]`) || el.closest('.cf-field,.field')?.querySelector('label'));
+    if (!lab) return;
+    const req = lab.querySelector('.cf-req') ? ' <span class="cf-req">*</span>' : '';
+    lab.innerHTML = `${texto}${req}`;
+  };
+  const doc = document.getElementById(docId);
+  const rg = document.getElementById(rgId);
+  rotulo(doc, pf ? 'CPF:' : 'CNPJ:');
+  rotulo(rg, pf ? 'RG:' : 'Inscrição Estadual:');
+  if (doc) {
+    doc.placeholder = pf ? '000.000.000-00' : '00.000.000/0000-00';
+    doc.maxLength = pf ? 14 : 18;
+    // Ao abrir (edição) só reformata; apagar documento incompatível só quando o usuário troca o tipo.
+    if (!trocou) doc.value = formatarCpfCnpj(doc.value);
+    else doc.value = _docCompativel(doc.value, pf) ? (pf ? formatarCPF(doc.value) : formatarCNPJ(doc.value)) : '';
+  }
+  if (rg) rg.placeholder = pf ? 'Número do RG' : 'Número ou ISENTO';
+}
+// Um CNPJ não "vira" CPF cortando dígitos (nem o contrário): ao trocar o tipo de pessoa,
+// documento incompatível é apagado para ser digitado de novo.
+function _docCompativel(valor, pf) {
+  const n = somenteDigitos(valor).length;
+  return pf ? n <= 11 : n !== 11;
+}
+const ajustarTipoCliente = (trocou = false) => ajustarDocumentoPorTipo('tipoPessoaCliente', 'cpfCnpjCliente', 'rgInscricaoCliente', { trocou });
+
 // Rótulos e placeholders do formulário conforme Físico (PF) ou Jurídico (PJ).
-function ajustarTipoFornecedor() {
+function ajustarTipoFornecedor(trocou = false) {
   const pf = document.getElementById('tipoFornecedor')?.value === 'FISICA';
   const req = ' <span class="cf-req">*</span>';
   const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -2425,10 +2488,14 @@ function ajustarTipoFornecedor() {
   set('lblIeFornecedor', pf ? 'RG:' : 'Inscrição Estadual:');
   const ph = (id, txt) => { const el = document.getElementById(id); if (el) el.placeholder = txt; };
   ph('nomeFornecedor', pf ? 'Nome completo do fornecedor' : 'Razão social da empresa');
-  ph('cnpjFornecedor', pf ? '000.000.000-00' : '00.000.000/0001-00');
+  ph('cnpjFornecedor', pf ? '000.000.000-00' : '00.000.000/0000-00');
   ph('ieFornecedor', pf ? 'Número do RG' : 'Número ou ISENTO');
   const doc = document.getElementById('cnpjFornecedor');
-  if (doc) { doc.maxLength = pf ? 14 : 18; doc.value = formatarCpfCnpj(somenteDigitos(doc.value, pf ? 11 : 14)); }
+  if (doc) {
+    doc.maxLength = pf ? 14 : 18;
+    if (!trocou) doc.value = formatarCpfCnpj(doc.value);
+    else doc.value = _docCompativel(doc.value, pf) ? (pf ? formatarCPF(doc.value) : formatarCNPJ(doc.value)) : '';
+  }
 }
 
 // Cadastro (POST) e edição (PUT) usam o mesmo formulário — idFornecedorEdicao define qual.
@@ -2508,6 +2575,7 @@ async function abrirModalCadastroCliente() {
   if (codIbge) codIbge.value = '';
 
   selecionarCondicaoEm('condicaoPagamentoCliente')(null);
+  ajustarTipoCliente();
 
   document.getElementById('modalCadastroCliente').style.display = 'flex';
   aplicarMascarasCadastro();
@@ -3121,9 +3189,9 @@ function renderizarCondicoesPagamentoTabela() {
     <tr>
       <td>${escapeHtml(c.condicao_pagamento)}</td>
       <td>${parseInt(c.quantidade_parcelas || 1)}x</td>
-      <td>${parseFloat(c.juros || 0).toFixed(2)}%</td>
-      <td>${parseFloat(c.multa || 0).toFixed(2)}%</td>
-      <td>${parseFloat(c.desconto || 0).toFixed(2)}%</td>
+      <td>${formatPct(c.juros)}</td>
+      <td>${formatPct(c.multa)}</td>
+      <td>${formatPct(c.desconto)}</td>
       <td><span class="status ${c.ativo ? 'success' : 'danger'}" style="font-size:.75rem">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center">
         <button class="btn-icon" onclick="editarCondicaoPagamento(${c.id_condicao_pagamento})">✏️ Editar</button>
@@ -3252,7 +3320,7 @@ function atualizarSomaPercentuaisCondicao() {
   const el = document.getElementById('condPagSomaPercentual');
   if (!el) return;
   const soma = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
-  el.textContent = `${soma.toFixed(2)}%`;
+  el.textContent = formatPct(soma);
   el.style.color = Math.abs(soma - 100) > 0.05 ? 'var(--danger)' : 'var(--success)';
 }
 
@@ -3266,7 +3334,7 @@ async function salvarCondicaoPagamento(event) {
     if (!p.id_forma_pagamento) { showToast('Selecione a forma de pagamento em todas as parcelas', 'error'); return; }
   }
   const soma = _condPagParcelasState.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
-  if (Math.abs(soma - 100) > 0.05) { showToast(`A soma dos percentuais precisa ser 100% (está em ${soma.toFixed(2)}%)`, 'error'); return; }
+  if (Math.abs(soma - 100) > 0.05) { showToast(`A soma dos percentuais precisa ser 100% (está em ${formatPct(soma)})`, 'error'); return; }
   const semPercentual = _condPagParcelasState.findIndex((p) => !(parseFloat(p.percentual) > 0));
   if (semPercentual >= 0) { showToast(`A parcela ${semPercentual + 1} precisa de um percentual maior que 0`, 'error'); return; }
 
@@ -3411,7 +3479,7 @@ function _previaAjusteEstoque() {
   if (saida && apos < 0) bloqueio = 'Quantidade maior que o saldo — o ajuste será recusado.';
   else if (saida && apos === 0 && !ehGestor()) bloqueio = 'Zerar o estoque exige um supervisor.';
   else if (saida && !ehGestor() && pct > _AJUSTE_SAIDA_MAX_PERCENTUAL)
-    bloqueio = `${pct.toFixed(1)}% do saldo: acima do seu limite de ${_AJUSTE_SAIDA_MAX_PERCENTUAL}% — solicite a um supervisor.`;
+    bloqueio = `${formatPct(pct, 1)} do saldo: acima do seu limite de ${_AJUSTE_SAIDA_MAX_PERCENTUAL}% — solicite a um supervisor.`;
   if (bloqueio) alertas.push(`⛔ ${bloqueio}`);
   else if (saida && apos === 0) alertas.push('⚠️ Este ajuste ZERA o estoque — detalhe o motivo na observação.');
   box.style.display = '';
@@ -3807,7 +3875,7 @@ function editarPais(id_pais) {
       ${campoEdit('DDI', 'ep_ddi', p.ddi||'')}
       ${campoEdit('Moeda', 'ep_moeda', p.moeda||'')}
       ${campoEdit('Nacionalidade', 'ep_nacionalidade', p.nacionalidade||'')}
-      ${campoEdit('Cód. IBGE', 'ep_ibge', p.codigo_ibge||'', 'number')}
+      ${campoEdit('Cód. IBGE', 'ep_ibge', p.codigo_ibge||'', 'text', 'inputmode="numeric"')}
     </div>`;
   abrirModalEdicao(`Editar País — ${p.pais}`, campos, async () => {
     const dados = {
@@ -4431,7 +4499,7 @@ async function editarCliente(id_cliente) {
       <div class="field" style="grid-column:1/-1"><label>Nome / Razão Social <span class="cf-req">*</span></label>
         <input type="text" id="ec_nome" value="${escapeHtml(c.cliente||'')}" required /></div>
       ${campoEdit('Nome Fantasia', 'ec_fantasia', c.nome_fantasia||'')}
-      ${selectEdit('Tipo', 'ec_tipo', [['FISICA','Física'],['JURIDICA','Jurídica']], c.tipo)}
+      ${selectEdit('Tipo', 'ec_tipo', [['FISICA','Física'],['JURIDICA','Jurídica']], c.tipo, false, `onchange="ajustarDocumentoPorTipo('ec_tipo','ec_cpf','ec_rg',{trocou:true})"`)}
       ${campoEdit('CPF/CNPJ', 'ec_cpf', formatarCpfCnpj(c.cpf_cnpj))}
       ${campoEdit('RG / Insc. Estadual', 'ec_rg', c.rg_ins_est||'')}
       ${campoEdit('Data Nascimento', 'ec_nasc', c.data_nascimento ? c.data_nascimento.split('T')[0] : '', 'date')}
@@ -4478,6 +4546,7 @@ async function editarCliente(id_cliente) {
     renderizarClientesHistory();
     renderizarSelectClientes();
   });
+  ajustarDocumentoPorTipo('ec_tipo', 'ec_cpf', 'ec_rg');
 }
 
 // ─── ITENS DA VENDA (multi-produto) ────────────────────────────────────────────
@@ -6597,7 +6666,7 @@ async function abrirReceberPedido(id) {
           <div style="height:100%;width:${pct}%;background:${cor};border-radius:3px;transition:width .3s"></div>
         </div>
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="font-size:.73rem;color:var(--muted)">Pedido: <b>${pedido}</b> &nbsp;|&nbsp; Rec: <b>${recebido}</b> &nbsp;|&nbsp; Pendente: <b>${pendente.toFixed(3)}</b></span>
+          <span style="font-size:.73rem;color:var(--muted)">Pedido: <b>${formatQtd(pedido)}</b> &nbsp;|&nbsp; Rec: <b>${formatQtd(recebido)}</b> &nbsp;|&nbsp; Pendente: <b>${formatQtd(pendente)}</b></span>
           <input type="number" class="rec-qtd" data-item-id="${it.id}" placeholder="Qtd a receber"
                  min="0" max="${pendente}" step="0.001" value="${pendente > 0 ? pendente : 0}"
                  style="width:120px;padding:4px 8px;background:var(--surface-strong);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.83rem;margin-left:auto"
@@ -7177,7 +7246,7 @@ async function carregarDRE() {
         <td style="padding:9px 12px;text-align:right;font-size:.8rem;color:var(--muted)">${pct !== null ? pct + '%' : ''}</td>
       </tr>`;
     const r = d.receita_liquida > 0;
-    const pct = v => r ? ((v / d.receita_liquida) * 100).toFixed(1) : '—';
+    const pct = v => r ? ((v / d.receita_liquida) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—';
     container.innerHTML = `
       <table id="dreTabela" style="width:100%;border-collapse:collapse">
         <thead><tr style="background:var(--surface-strong)">

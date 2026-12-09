@@ -1474,7 +1474,7 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Dados do Cliente</div>
         <div class="cf-row">
           <div class="cf-field cf-w-xs"><label for="tipoPessoaCliente">Tipo: <span class="cf-req">*</span></label>
-            <select id="tipoPessoaCliente" required>
+            <select id="tipoPessoaCliente" required onchange="ajustarTipoCliente(true)">
               <option value="FISICA">Física</option><option value="JURIDICA">Jurídica</option>
             </select></div>
           <div class="cf-field cf-w-xl"><label for="nomeCliente">Cliente: <span class="cf-req">*</span></label>
@@ -1795,7 +1795,7 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Identificação</div>
         <div class="cf-row">
           <div class="cf-field cf-w-sm"><label for="tipoFornecedor">Físico ou Jurídico: <span class="cf-req">*</span></label>
-            <select id="tipoFornecedor" required onchange="ajustarTipoFornecedor()">
+            <select id="tipoFornecedor" required onchange="ajustarTipoFornecedor(true)">
               <option value="JURIDICA">Jurídica (PJ)</option>
               <option value="FISICA">Física (PF)</option>
             </select></div>
@@ -2029,7 +2029,7 @@
           <div class="cf-field cf-w-md"><label for="paisNacionalidade">Nacionalidade:</label>
             <input type="text" id="paisNacionalidade" placeholder="Brasileira" /></div>
           <div class="cf-field cf-w-sm"><label for="paisCodigoIbge">Cód. IBGE:</label>
-            <input type="number" id="paisCodigoIbge" placeholder="—" /></div>
+            <input type="text" id="paisCodigoIbge" inputmode="numeric" placeholder="1058" /></div>
         </div>
 
         <div class="form-actions" style="margin-top:6px">

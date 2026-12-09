@@ -121,7 +121,7 @@ function validarParcelasCondicao(parcelas) {
     diasAnterior = dias;
   }
   const soma = parcelas.reduce((s, p) => s + parseFloat(p.percentual || 0), 0);
-  if (Math.abs(soma - 100) > 0.05) return `A soma dos percentuais das parcelas precisa ser 100% (está em ${soma.toFixed(2)}%)`;
+  if (Math.abs(soma - 100) > 0.05) return `A soma dos percentuais das parcelas precisa ser 100% (está em ${soma.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%)`;
   return null;
 }
 
