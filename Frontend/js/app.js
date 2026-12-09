@@ -1287,7 +1287,7 @@ function navegarPara(secao) {
 let _resumoDashboard = null;
 
 async function carregarDados() {
-  setTableLoading('inventoryBody', 5);
+  setTableLoading('inventoryBody', 4);
   setTableLoading('produtosBody', 6);
   setTableLoading('fornecedoresBody', 8);
   setTableLoading('clientesBody', 4);
@@ -2240,14 +2240,13 @@ function renderizarEstoque() {
   // Produto com baixa dada (INATIVO) não deve aparecer na tela de Estoque — ela é sobre
   // o inventário ativo; para vê-lo/reativá-lo, use a tela de Produtos.
   const lista = (appState.produtos || []).filter((p) => p.status !== 'INATIVO');
-  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum produto ativo em estoque</td></tr>'; _atualizarResumoEstoque(); return; }
+  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty">Nenhum produto ativo em estoque</td></tr>'; _atualizarResumoEstoque(); return; }
   tbody.innerHTML = lista.map((p) => {
     const s = parseFloat(p.saldo_atual||0), m = parseFloat(p.estoque_minimo||0);
     const cls  = s > m*2 ? 'success' : s > m ? 'warning' : 'danger';
     const txt  = s > m*2 ? 'Normal'  : s > m ? 'Atenção' : 'Crítico';
     return `<tr>
       <td>${escapeHtml(p.produto)}</td>
-      <td>${escapeHtml(p.codigo_barras||'—')}</td>
       <td>${formatCurrency(p.preco_venda)}</td>
       <td>${escapeHtml(String(s))} un.<div class="progress"><div style="width:${Math.min((s/Math.max(m*3,1))*100,100)}%"></div></div></td>
       <td><span class="status ${cls}">${txt}</span></td>
@@ -2305,7 +2304,6 @@ async function cadastrarProduto(event) {
       preco_venda:    parseFloat(document.getElementById('precoVendaProd').value||0),
       custo_medio:    parseFloat(document.getElementById('precoCustoProd').value||0),
       estoque_minimo: parseFloat(document.getElementById('estoqueMinimoInput').value||0),
-      codigo_barras:  document.getElementById('codBarrasProd').value || null,
       id_marca:       parseInt(document.getElementById('marcaProd')?.value||0) || null,
       id_grupo:       parseInt(document.getElementById('grupoProd')?.value||0) || null,
       status:         document.getElementById('statusProdutoForm').value,
@@ -4377,7 +4375,6 @@ function editarProduto(id_produto) {
       ${campoEdit('Custo Médio (calculado pelas compras)', 'ep_custoMedio', p.custo_medio, 'number', 'readonly disabled')}
       ${campoEdit('Estoque Mínimo', 'ep_estoqueMin', p.estoque_minimo, 'number', 'required')}
       ${campoEdit('Estoque Atual', 'ep_saldoAtual', p.saldo_atual, 'number', 'readonly disabled')}
-      ${campoEdit('Cód. de Barras', 'ep_codBarras', p.codigo_barras||'')}
       ${selectEdit('Status', 'ep_status', [['ATIVO','Ativo'],['INATIVO','Inativo']], p.status)}
     </div>
     <p style="font-size:.8rem;color:var(--muted);margin-top:8px">O estoque atual é somente leitura aqui — puxado direto do módulo de Estoque. Para ajustar o saldo use a função <strong>Ajuste de Estoque</strong>.</p>`;
@@ -4387,7 +4384,6 @@ function editarProduto(id_produto) {
       unidade:        document.getElementById('ep_undProd').value,
       preco_venda:    parseFloat(document.getElementById('ep_precoVenda').value||0),
       estoque_minimo: parseFloat(document.getElementById('ep_estoqueMin').value||0),
-      codigo_barras:  document.getElementById('ep_codBarras').value || null,
       status:         document.getElementById('ep_status').value,
     };
     await fetchJson(`${API_BASE_URL}/api/produtos/${id_produto}`, { method: 'PUT', body: JSON.stringify(dados) });
@@ -6899,14 +6895,13 @@ function renderizarListaBuscaProduto(termo) {
   const usados = _produtosJaNaNota();
   const lista = _compraProdutos.filter((p) => !t
     || (p.produto || '').toLowerCase().includes(t)
-    || String(p.id_produto) === t
-    || (p.codigo_barras || '').includes(t)).slice(0, 100);
+    || String(p.id_produto) === t).slice(0, 100);
   el.innerHTML = lista.length ? lista.map((p) => {
     const usado = usados.has(String(p.id_produto));
     const custo = parseFloat(p.custo_medio || 0);
     return `<div class="lupa-picker-item" ${usado ? 'style="opacity:.5;cursor:not-allowed" title="Produto já está na nota"' : `onclick="selecionarProdutoPicker(${p.id_produto})"`}>
       <span class="lupa-picker-item-nome">#${p.id_produto} · ${escapeHtml(p.produto)}${p.unidade ? ` (${escapeHtml(p.unidade)})` : ''}</span>
-      <span class="lupa-picker-item-sub">${usado ? 'já está na nota' : `${p.codigo_barras ? `EAN ${escapeHtml(p.codigo_barras)} · ` : ''}custo médio ${formatCurrency(custo)}`}</span>
+      <span class="lupa-picker-item-sub">${usado ? 'já está na nota' : `custo médio ${formatCurrency(custo)}`}</span>
     </div>`;
   }).join('') : '<div class="lupa-picker-empty">Nenhum produto encontrado. Use "+ Novo Produto" para cadastrar.</div>';
 }

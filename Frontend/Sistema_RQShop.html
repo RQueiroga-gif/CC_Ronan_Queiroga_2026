@@ -671,7 +671,7 @@
           <input type="text" id="buscaProdutoEstoque" class="search-bar" placeholder="🔍 Buscar produto no estoque..."
                  oninput="buscaServerSide('produtos', carregarProdutos, renderizarEstoque)" />
           <table>
-            <thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Status</th></tr></thead>
+            <thead><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th>Status</th></tr></thead>
             <tbody id="inventoryBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
           </table>
         </div>
@@ -702,7 +702,7 @@
             <div style="display:flex;gap:8px">
               <button class="btn btn-secondary" onclick="exportarPDF('Produtos','produtosBody',['Produto','Unid.','Preço','Estoque','Mínimo','Status'])">🖨 PDF</button>
               <input type="file" id="csvProdutosInput" accept=".csv" style="display:none" onchange="importarProdutosCsv(this)" />
-              <button class="btn btn-secondary" title="CSV com colunas: produto,codigo_barras,unidade,preco_venda,custo_medio,saldo_atual,estoque_minimo" onclick="document.getElementById('csvProdutosInput').click()">⬆ Importar CSV</button>
+              <button class="btn btn-secondary" title="CSV com colunas: produto,unidade,preco_venda,custo_medio,saldo_atual,estoque_minimo" onclick="document.getElementById('csvProdutosInput').click()">⬆ Importar CSV</button>
               <button class="btn btn-primary" data-rbac="estoque" onclick="abrirModalCadastroProduto()">+ Novo Produto</button>
             </div>
           </div>
@@ -1632,8 +1632,6 @@
               <select id="grupoProd" style="flex:1"><option value="">— Selecione —</option></select>
               <button type="button" class="btn-icon" title="Buscar/cadastrar grupo" onclick="abrirBuscaGrupo()">🔍</button>
             </div></div>
-          <div class="cf-field cf-w-sm"><label for="codBarrasProd">Cód. de Barras:</label>
-            <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
         </div>
 
         <hr class="cf-divider" />
@@ -2186,7 +2184,7 @@
         <h3 class="modal-title">Buscar Produto</h3>
         <button class="modal-close" onclick="fecharModalBuscaProduto()">✕</button>
       </div>
-      <input type="text" id="buscaProdutoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome, código ou código de barras..." oninput="renderizarListaBuscaProduto(this.value)" />
+      <input type="text" id="buscaProdutoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome ou código..." oninput="renderizarListaBuscaProduto(this.value)" />
       <div id="listaBuscaProdutoPicker" class="lupa-picker-list"></div>
       <div class="form-actions" style="margin-top:10px">
         <button class="btn btn-primary" type="button" onclick="novoProdutoDoPicker()">+ Novo Produto</button>
