@@ -19,7 +19,7 @@ function verificarAlcadaDesconto(user, valorBruto, desconto) {
   const percentual = (desconto / valorBruto) * 100;
   if (percentual > DESCONTO_MAX_PERCENTUAL + 1e-9) {
     throw new HttpError(403,
-      `Desconto de ${percentual.toFixed(2)}% acima da sua alçada (máximo ${DESCONTO_MAX_PERCENTUAL}%) — solicite a um supervisor`);
+      `Desconto de ${percentual.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% acima da sua alçada (máximo ${DESCONTO_MAX_PERCENTUAL}%) — solicite a um supervisor`);
   }
 }
 

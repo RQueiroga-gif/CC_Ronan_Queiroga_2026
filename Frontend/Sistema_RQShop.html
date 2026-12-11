@@ -663,7 +663,7 @@
           <div class="section-title">
             <div><h3>Controle de Estoque</h3><span>Visão rápida de disponibilidade</span></div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-secondary" onclick="exportarPDF('Estoque Completo','inventoryBody',['Produto','SKU','Preço','Estoque','Status'])">🖨 PDF</button>
+              <button class="btn btn-secondary" onclick="exportarPDF('Estoque Completo','inventoryBody',['Produto','Preço','Estoque','Status'])">🖨 PDF</button>
               <button class="btn btn-secondary" onclick="exportarEstoqueCritico()">⚠ Exportar Críticos</button>
               <button class="btn btn-primary" onclick="abrirModalAjusteEstoque()">+ Registrar Ajuste</button>
             </div>
@@ -671,7 +671,7 @@
           <input type="text" id="buscaProdutoEstoque" class="search-bar" placeholder="🔍 Buscar produto no estoque..."
                  oninput="buscaServerSide('produtos', carregarProdutos, renderizarEstoque)" />
           <table>
-            <thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Status</th></tr></thead>
+            <thead><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th>Status</th></tr></thead>
             <tbody id="inventoryBody"><tr class="loading-row"><td colspan="5">Carregando...</td></tr></tbody>
           </table>
         </div>
@@ -702,7 +702,7 @@
             <div style="display:flex;gap:8px">
               <button class="btn btn-secondary" onclick="exportarPDF('Produtos','produtosBody',['Produto','Unid.','Preço','Estoque','Mínimo','Status'])">🖨 PDF</button>
               <input type="file" id="csvProdutosInput" accept=".csv" style="display:none" onchange="importarProdutosCsv(this)" />
-              <button class="btn btn-secondary" title="CSV com colunas: produto,codigo_barras,unidade,preco_venda,custo_medio,saldo_atual,estoque_minimo" onclick="document.getElementById('csvProdutosInput').click()">⬆ Importar CSV</button>
+              <button class="btn btn-secondary" title="CSV com colunas: produto,unidade,preco_venda,custo_medio,saldo_atual,estoque_minimo" onclick="document.getElementById('csvProdutosInput').click()">⬆ Importar CSV</button>
               <button class="btn btn-primary" data-rbac="estoque" onclick="abrirModalCadastroProduto()">+ Novo Produto</button>
             </div>
           </div>
@@ -710,7 +710,7 @@
                  oninput="buscaServerSide('produtos', carregarProdutos, renderizarProdutosTabela)" />
           <table class="history-table">
             <thead>
-              <tr><th>Produto</th><th>Unid.</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th><th>Ações</th></tr>
+              <tr><th>Produto</th><th>Unid.</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th></tr>
             </thead>
             <tbody id="produtosBody"><tr class="loading-row"><td colspan="7">Carregando...</td></tr></tbody>
           </table>
@@ -1474,7 +1474,7 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Dados do Cliente</div>
         <div class="cf-row">
           <div class="cf-field cf-w-xs"><label for="tipoPessoaCliente">Tipo: <span class="cf-req">*</span></label>
-            <select id="tipoPessoaCliente" required>
+            <select id="tipoPessoaCliente" required onchange="ajustarTipoCliente(true)">
               <option value="FISICA">Física</option><option value="JURIDICA">Jurídica</option>
             </select></div>
           <div class="cf-field cf-w-xl"><label for="nomeCliente">Cliente: <span class="cf-req">*</span></label>
@@ -1632,8 +1632,6 @@
               <select id="grupoProd" style="flex:1"><option value="">— Selecione —</option></select>
               <button type="button" class="btn-icon" title="Buscar/cadastrar grupo" onclick="abrirBuscaGrupo()">🔍</button>
             </div></div>
-          <div class="cf-field cf-w-sm"><label for="codBarrasProd">Cód. de Barras:</label>
-            <input type="text" id="codBarrasProd" placeholder="EAN/código" /></div>
         </div>
 
         <hr class="cf-divider" />
@@ -1797,7 +1795,7 @@
         <div class="cf-section-title"><span class="cf-bar"></span>Identificação</div>
         <div class="cf-row">
           <div class="cf-field cf-w-sm"><label for="tipoFornecedor">Físico ou Jurídico: <span class="cf-req">*</span></label>
-            <select id="tipoFornecedor" required onchange="ajustarTipoFornecedor()">
+            <select id="tipoFornecedor" required onchange="ajustarTipoFornecedor(true)">
               <option value="JURIDICA">Jurídica (PJ)</option>
               <option value="FISICA">Física (PF)</option>
             </select></div>
@@ -2031,7 +2029,7 @@
           <div class="cf-field cf-w-md"><label for="paisNacionalidade">Nacionalidade:</label>
             <input type="text" id="paisNacionalidade" placeholder="Brasileira" /></div>
           <div class="cf-field cf-w-sm"><label for="paisCodigoIbge">Cód. IBGE:</label>
-            <input type="number" id="paisCodigoIbge" placeholder="—" /></div>
+            <input type="text" id="paisCodigoIbge" inputmode="numeric" placeholder="1058" /></div>
         </div>
 
         <div class="form-actions" style="margin-top:6px">
@@ -2186,7 +2184,7 @@
         <h3 class="modal-title">Buscar Produto</h3>
         <button class="modal-close" onclick="fecharModalBuscaProduto()">✕</button>
       </div>
-      <input type="text" id="buscaProdutoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome, código ou código de barras..." oninput="renderizarListaBuscaProduto(this.value)" />
+      <input type="text" id="buscaProdutoPickerInput" class="search-bar" placeholder="🔍 Buscar por nome ou código..." oninput="renderizarListaBuscaProduto(this.value)" />
       <div id="listaBuscaProdutoPicker" class="lupa-picker-list"></div>
       <div class="form-actions" style="margin-top:10px">
         <button class="btn btn-primary" type="button" onclick="novoProdutoDoPicker()">+ Novo Produto</button>
